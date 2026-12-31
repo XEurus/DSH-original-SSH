@@ -1,5 +1,6 @@
 # DSH original SSH
 
+## Readme也是AI写的 所以读起来怪怪的 俺比较懒 不改了 意思差不多 
 在原版 [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness) 的左下角选择 SSH 主机，在同一个窗口使用远端工作区。插件直接读取本机 OpenSSH 配置，已有的主机别名可以直接搜索和连接。
 
 > [!WARNING]
@@ -51,10 +52,6 @@
 | 远端 Windows | 仅支持复用兼容的 DSH Go 管理服务，尚未实测 |
 
 远端界面使用嵌入式 DSH Web。依赖本机原生接口、嵌套页面、弹窗或外部登录的功能可能受限。插件使用本机侧栏插槽，远端按钮依赖 DSH Web 的页面结构，升级宿主后需要复核兼容性。
-
-## 维护计划
-
-我会尽力维护这个项目。个人可用的 AI Token 有限，没法持续跟进每个问题，也无法承诺修复时间或更新频率。欢迎提交 [Issue](https://github.com/XEurus/DSH-original-SSH/issues) 或 Pull Request。反馈问题时请附上两端系统、DSH 版本和复现步骤，隐去主机地址、密钥和登录信息。
 
 ## 许可证
 
