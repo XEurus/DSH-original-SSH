@@ -2,12 +2,14 @@
 
 ## Readme也是AI写的 所以读起来怪怪的 俺比较懒 不改了 意思差不多 
 在原版 [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness) 的左下角选择 SSH 主机，在同一个窗口使用远端工作区。插件直接读取本机 OpenSSH 配置，已有的主机别名可以直接搜索和连接。
+现在已经有的方案，要么侧边做的很奇怪，要么是guobao的那种，但是我己经有自建的一些基础设施了，我想要一个纯净好用的ssh。我觉得dsh go的ssh形式是很好的，在手机上也用的顺手；但是我又想我在电脑上还能想更多的使用原版的，或者轻量一些这样，也因为dsh兼容性现在还是很抽象。。。所以没有使用dsh go桌面版，做了这个。。。
 
 > [!WARNING]
+> 这玩意可能涉及一些安全问题，但是我主要在局域网/有其他外层保护的情况下使用 所以：
 > **本项目的主要代码由 AI 编写，本人没有进行代码审查（Code Review）。** 我不对代码质量、安全性、稳定性或使用结果作任何保证。插件会以你的账户权限运行并发起 SSH 连接，请在使用前自行审查代码、评估风险，先在测试环境中试用。
 
 **[下载插件 v0.1.1](downloads/dsh-ssh-devices-0.1.1.tgz)** · [安装与排错](docs/usage.md) · [开发与测试](docs/development.md) · [English](README.en.md)
-
+：
 ![连接 work-machine 后的设备面板，可搜索其他主机或切回本机](docs/images/SSH-workspace.png)
 
 ## 为什么做这个插件
