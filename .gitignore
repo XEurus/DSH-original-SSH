@@ -1,0 +1,7 @@
+node_modules/
+lib/
+*.tgz
+dist/
+
+# Keep only the tested package available for direct Desktop installation.
+!/downloads/dsh-ssh-devices-0.1.1.tgz

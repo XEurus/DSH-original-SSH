@@ -1,0 +1,41 @@
+# DSH original SSH
+
+> [!WARNING]
+> **AI wrote most of the code. I have not personally reviewed it.** I make no guarantees about code quality, security, stability or results. The plugin runs with your account privileges and opens SSH connections. Review the code and try it in a test environment before relying on it.
+
+[中文](README.md) · [Download v0.1.1](downloads/dsh-ssh-devices-0.1.1.tgz) · [SHA-256](downloads/SHA256SUMS.txt)
+
+A community plugin for [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness). Pick an OpenSSH host in the lower-left corner to switch the current window to its DSH workspace. The previous workspace stays open until its replacement loads.
+
+![The device picker in a connected remote workspace](docs/images/SSH-workspace.png)
+
+## Why I built this plugin
+
+I liked how [DSH Go](https://github.com/ccch1mneyyy/dsh-Go) lets me pick a device and open a remote workspace over SSH. Its approach to switching devices, connecting over SSH and reusing a remote engine inspired much of this design. Thank you to the DSH Go developers and contributors.
+
+I prefer the original DSH Desktop and wanted to keep using my existing desktop plugins. I was unsure how well those plugins would work in another client. All I needed was an SSH picker in the lower-left corner and an easy way back to my local workspace. A standalone plugin lets Desktop handle everything else.
+
+## Installation
+
+1. Download the raw `dsh-ssh-devices-0.1.1.tgz` file and keep it in a stable location. Leave it compressed.
+2. Open **Plugins → Add plugin** in the official desktop app. Paste the full local path, install the package and enable it.
+3. Quit the app completely and restart it. Open the device picker in the lower-left corner.
+4. Select an alias from `~/.ssh/config` (Windows uses `%USERPROFILE%\.ssh\config`) or enter a host manually. Verify the server fingerprint through a trusted channel before accepting it.
+
+Use an installed OpenSSH client. The remote SSH account needs access to Node.js and a working DSH installation. No remote plugin installation is required. The plugin checks for a compatible DSH Go service first. On Linux and macOS it can also start the existing `dsh web` executable on loopback. Windows targets require a compatible DSH Go service.
+
+Each workspace uses its own sessions, model settings and plugins. Switching back closes SSH but leaves the remote service running. Some native desktop features, pop-ups, nested frames and external sign-in flows are limited in the embedded Web workspace.
+
+## Compatibility and development
+
+The plugin was tested on the official Linux x64 Desktop 0.4.0-rc.2 with a local OpenSSH test server, Node.js 24 and a separate remote DSH profile. Windows and macOS clients have not been tested on those operating systems.
+
+Use Node.js 24.9 or later in the 24.x line. Run `npm ci`, `npm run typecheck`, `npm test`, then `npm pack` from the repository root. See the [SSH backend notes](src/ssh-backend/README.md) for the connection lifecycle and how to stop the managed service.
+
+## Maintenance
+
+I will try to maintain this project. My AI token budget is limited, so I cannot work on every issue continuously or promise a release schedule or a time to fix a bug. [Issues](https://github.com/XEurus/DSH-original-SSH/issues) and pull requests are welcome. Include the operating systems, DSH versions and steps to reproduce the problem. Remove host addresses, keys and login details.
+
+## License
+
+This project uses the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`). When distributing modified versions, follow GPLv3, retain the license notices and provide the corresponding source to recipients. See [NOTICE](NOTICE) and the [original DeepSeek MIT notice](licenses/DeepSeek-MIT.txt) for third-party terms.

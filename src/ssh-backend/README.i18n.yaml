@@ -1,0 +1,5 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+/desktop-ssh-backend:
+  en: c2042b3647ab1276
+  zh: 29c59ea4c45e228b

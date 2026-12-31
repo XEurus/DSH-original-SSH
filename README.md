@@ -1,0 +1,70 @@
+# DSH original SSH
+
+在原版 [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness) 的左下角选择 SSH 主机，在同一个窗口使用远端工作区。插件直接读取本机 OpenSSH 配置，已有的主机别名可以直接搜索和连接。
+
+> [!WARNING]
+> **本项目的主要代码由 AI 编写，本人没有进行代码审查（Code Review）。** 我不对代码质量、安全性、稳定性或使用结果作任何保证。插件会以你的账户权限运行并发起 SSH 连接，请在使用前自行审查代码、评估风险，先在测试环境中试用。
+
+**[下载插件 v0.1.1](downloads/dsh-ssh-devices-0.1.1.tgz)** · [安装与排错](docs/usage.md) · [开发与测试](docs/development.md) · [English](README.en.md)
+
+![连接 work-machine 后的设备面板，可搜索其他主机或切回本机](docs/images/SSH-workspace.png)
+
+## 为什么做这个插件
+
+我很喜欢 [DSH Go](https://github.com/ccch1mneyyy/dsh-Go) 里选一台设备、直接通过 SSH 进入远端工作区的体验。这个插件在设备切换、连接流程和复用远端引擎方面的很多设计思路都参考了 DSH Go，感谢它的开发者和贡献者。
+
+我平时更习惯用原版 DSH Desktop，也想继续用已经装好的桌面插件。换客户端时，我会担心常用插件的兼容性。对我来说，桌面端只需要多一个 SSH 入口，能从左下角选服务器、用完再切回本机就够了。所以我选择把这部分做成独立插件，让原版 Desktop 继续负责其余功能。
+
+## 快速开始
+
+在本机安装这个社区插件即可，远端无需安装插件。请先确认本机能使用 `ssh` 命令，并且远端 SSH 会话能找到 Node.js 和 `dsh`。实测使用 Node.js 24 和 DSH Desktop 0.4.0-rc.2。
+
+1. 打开上方的下载链接，在 GitHub 文件页下载原始 `.tgz` 文件，保存到固定目录，无需解压。可用 [SHA-256 校验值](downloads/SHA256SUMS.txt) 核对文件。
+2. 打开 Desktop 的 **插件 → 添加插件**，粘贴压缩包的完整本地路径，点击 **安装**，完成后点击 **立即启用**。
+3. **完全退出并重新启动 Desktop**。即使插件管理器显示「运行中」，首次启用后也要重启才能看到设备入口。
+4. 点击左下角 **本机**，选择 SSH 别名或点 **手动连接**。首次连接时，通过独立渠道核对服务器指纹，再选择「信任并连接」。
+
+## 已经有 SSH 配置？
+
+如果你平时用 `ssh my-cloud` 登录服务器，在面板中搜索 `my-cloud` 就能使用同一份配置。每次打开面板都会重新读取配置，编辑后也可以点击刷新。列出设备时不会尝试登录。
+
+| 系统 | 默认配置文件 |
+| --- | --- |
+| Windows | `%USERPROFILE%\.ssh\config` |
+| macOS、Linux | `~/.ssh/config` |
+
+支持 `Include`、`IdentityFile`、SSH Agent 和 `ProxyJump`。[查看配置示例及读取规则](docs/usage.md#ssh-config)。
+
+## 切换后会发生什么？
+
+- 新工作区加载完成后，整个窗口才切换到所选设备。连接失败时保留原工作区。
+- 远端有自己的会话、模型设置和插件。每次显示一台设备，插件不会把本机 API Key 同步到远端。
+- 点击左下角的主机名或顶栏 **SSH** 即可切回本机。此时 SSH 隧道关闭，远端服务和任务可以继续运行。
+
+## 兼容性
+
+| 环境 | 验证情况 |
+| --- | --- |
+| 本机 Linux x64 | 已在官方 Desktop 0.4.0-rc.2 上验证图形安装、启用、SSH 连接、切换和卸载 |
+| 本机 Windows、macOS | 使用同一个插件包，尚未在这两个系统上实测 |
+| 远端 Linux、macOS | 可复用兼容的 DSH Go 服务，或启动已有的 `dsh web`。已实测 Linux 远端 |
+| 远端 Windows | 仅支持复用兼容的 DSH Go 管理服务，尚未实测 |
+
+远端界面使用嵌入式 DSH Web。依赖本机原生接口、嵌套页面、弹窗或外部登录的功能可能受限。插件使用本机侧栏插槽，远端按钮依赖 DSH Web 的页面结构，升级宿主后需要复核兼容性。
+
+## 维护计划
+
+我会尽力维护这个项目。个人可用的 AI Token 有限，没法持续跟进每个问题，也无法承诺修复时间或更新频率。欢迎提交 [Issue](https://github.com/XEurus/DSH-original-SSH/issues) 或 Pull Request。反馈问题时请附上两端系统、DSH 版本和复现步骤，隐去主机地址、密钥和登录信息。
+
+## 许可证
+
+本项目采用 [GNU 通用公共许可证第 3 版](LICENSE)（`GPL-3.0-only`）。分发修改版时，请按 GPLv3 条款保留许可声明，并向接收者提供对应源码。第三方组件保留各自的许可声明，详见 [NOTICE](NOTICE) 和 [DeepSeek 原始许可](licenses/DeepSeek-MIT.txt)。
+
+## 更多资料
+
+- [安装、SSH 配置、卸载和常见问题](docs/usage.md)
+- [连接流程与信任边界](docs/security.md)
+- [源码结构、构建和验收步骤](docs/development.md)
+- [版本记录](CHANGELOG.md)
+
+项目名称为 DSH original SSH，安装包名为 `dsh-ssh-devices`。这是独立维护的社区项目。
