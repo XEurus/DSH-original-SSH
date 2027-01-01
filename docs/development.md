@@ -15,7 +15,7 @@ npm pack
 
 `npm ci` 使用锁文件重建依赖目录。`npm test` 会运行 Node.js 测试，并在 Host 测试中重建 `lib/`。请等测试结束后再执行打包，避免两个构建同时写入目录。
 
-`npm pack` 通过 `prepack` 执行 [build.mjs](../build.mjs)，在仓库根目录生成 `dsh-ssh-devices-0.1.3.tgz`。发布时自动重命名为 `DSH-Original-SSH-0.1.3.tgz`。使用图形界面安装时，请按[使用指南](usage.md)启用后完全重启 Desktop。
+`npm pack` 通过 `prepack` 执行 [build.mjs](../build.mjs)，在仓库根目录生成 `dsh-ssh-devices-0.1.4.tgz`。发布时自动重命名为 `DSH-Original-SSH-0.1.4.tgz`。使用图形界面安装时，请按[使用指南](usage.md)启用后完全重启 Desktop。
 
 ## 代码地图
 
@@ -35,6 +35,9 @@ npm pack
 - [设备测试](../test/devices.mjs) 覆盖配置读取、手动目标校验、候选工作区切换、失败回退和验证请求取消。
 - [网关测试](../test/gateway.mjs) 覆盖一次性票据、HTTP 和 WebSocket 的授权、跳转限制及重连。
 - [Host 测试](../test/host.mjs) 覆盖所有者身份、错误来源、错误凭据和会话结束后的清理。
+- [权限错误测试](../test/diagnostics.mjs) 分别检查临时配置、其他配置和私钥的报错，并验证不会输出本地路径或账户信息。
+- [Windows ACL 测试](../test/windows-acl.mjs) 使用隔离的临时目录和系统 OpenSSH 验证配置文件的访问权限。
+- [OpenSSH 登录测试](../test/openssh.mjs) 在本机回环地址核对指纹确认、密码和密钥认证、权限过宽的测试私钥被拒绝以及远端命令退出状态。
 
 手工验证请使用隔离的 Desktop 配置和可控的测试 SSH 服务。先确认未安装插件时的界面，再从压缩包安装并重启。测试 Include 别名、首次取消指纹确认、确认后登录、从已连接设备切到不可用设备、切回本机和卸载重启。检查本机 SSH 子进程是否退出，并确认需要保留的远端任务仍在运行。
 
@@ -50,7 +53,7 @@ shasum -a 256 -c SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\DSH-Original-SSH-0.1.3.tgz -Algorithm SHA256
+Get-FileHash .\DSH-Original-SSH-0.1.4.tgz -Algorithm SHA256
 ```
 
-Windows 上将输出与 [SHA256SUMS.txt](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.3/SHA256SUMS.txt) 比对。准备新版本时，更新版本号和锁文件，验证打包后的安装流程，同步更新下载链接和变更记录，提交源码后推送对应的版本标签，例如 `v0.1.3`。[发布工作流](../.github/workflows/release.yml) 会核对版本、运行测试、打包并将安装包和校验文件上传到 GitHub Releases。不要将安装包提交到 Git。
+Windows 上将输出与 [SHA256SUMS.txt](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.4/SHA256SUMS.txt) 比对。准备新版本时，更新版本号和锁文件，验证打包后的安装流程，同步更新下载链接和变更记录，提交源码后推送对应的版本标签，例如 `v0.1.4`。[发布工作流](../.github/workflows/release.yml) 会核对版本、运行测试、打包并将安装包和校验文件上传到 GitHub Releases。不要将安装包提交到 Git。

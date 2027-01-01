@@ -1,13 +1,13 @@
 # 安装、连接与排错
 
-[返回首页](../README.md) · [下载 v0.1.3](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.3/DSH-Original-SSH-0.1.3.tgz) · [安全说明](security.md)
+[返回首页](../README.md) · [下载 v0.1.4](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.4/DSH-Original-SSH-0.1.4.tgz) · [安全说明](security.md)
 
 ## 安装到 Desktop
 
 插件只装在本机原版 Desktop 的 `desktop` 配置里。不要在远端再装一份。如果以前运行过内置 SSH 入口的定制客户端，请先退出它。
 
 1. 下载 Release 中的 `.tgz`，保留文件名和扩展名。把文件放在长期保留的位置，配置记录中会引用这个路径。
-2. 在 **插件 → 添加插件** 输入文件的完整路径。Windows 路径示例为 `C:\DSH\plugins\DSH-Original-SSH-0.1.3.tgz`。请使用实际文件路径，输入框中无需加引号。
+2. 在 **插件 → 添加插件** 输入文件的完整路径。Windows 路径示例为 `C:\DSH\plugins\DSH-Original-SSH-0.1.4.tgz`。请使用实际文件路径，输入框中无需加引号。
 3. 点击 **安装**，等待安装任务结束，再点 **立即启用**。
 4. 完全退出 Desktop 并重启。检查「已安装」里的 `dsh-ssh-devices` 是否显示「运行中」，再检查左下角的 **本机** 按钮。
 
@@ -18,7 +18,7 @@
 首次使用时，先启动一次 Desktop 以初始化配置，然后完全退出。确认 `dsh --version` 对应要使用的桌面版本，在下载文件所在目录运行以下命令。
 
 ```sh
-dsh plugin --profile desktop add ./DSH-Original-SSH-0.1.3.tgz --offline
+dsh plugin --profile desktop add ./DSH-Original-SSH-0.1.4.tgz --offline
 ```
 
 安装包已包含运行所需的脚本。没有配置 Desktop 配套命令的用户可以直接使用图形界面。
@@ -77,6 +77,8 @@ curl --unix-socket "$HOME/.dsh-desktop-remote/control.sock" -X POST http://local
 
 设备列表由插件读取。点击主机后，插件直接启动系统 OpenSSH，优先使用 Windows 自带的 `System32\OpenSSH\ssh.exe`，找不到时再查找 PATH 中的客户端。此步骤不使用 PowerShell 的别名、函数或配置脚本。自定义的 ProxyCommand 仍需在 Desktop 的环境里可用。
 
+插件会把本次连接需要的配置写入独立临时目录。Windows 下会先通过系统 Windows PowerShell 设置该目录的访问权限。此步骤不加载用户配置脚本，不修改原有 SSH 文件。若系统策略阻止创建私有目录，插件会停止连接并显示原因。
+
 在 PowerShell 中把 `my-cloud` 换成同一个主机别名，依次检查客户端、登录和远端命令。首次连接前核对主机指纹。
 
 ```powershell
@@ -87,6 +89,10 @@ if (!(Test-Path $ssh)) { $ssh = (Get-Command ssh.exe -CommandType Application).S
 & $ssh -T my-cloud "dsh --version"
 ```
 
+- 出现 `unsafe temporary directory` 或 `snapshot ACL` 时，插件未能安全创建或验证自己的配置目录。请检查系统临时目录与用户目录是否可用、系统 Windows PowerShell 能否正常运行。请勿为排错关闭安全策略。
+- 出现 `Temporary config permissions` 时，OpenSSH 拒绝了插件生成的临时配置。请确认已完全重启并使用新版插件，反馈时附上插件和 OpenSSH 版本即可。无需修改私钥权限。
+- 出现 `SSH config permissions` 时，核对 SSH 配置与 Include 文件的所有者和写入权限。可以使用同一客户端执行 `& $ssh -G my-cloud` 检查配置。不要公开该命令的完整输出。
+- 出现 `Private key permissions` 时，检查 IdentityFile 指向的私钥是否对其他账户开放。不要向其他用户授予私钥访问权限。
 - 出现 `ENOENT` 时，检查 Windows 可选功能中的 OpenSSH 客户端，安装后完全退出并重开 Desktop。
 - 出现 `Bad configuration option` 时，检查 config 和 Include 文件。插件会生成临时配置，OpenSSH 给出的行号可能与原文件不同。使用 UTF-8 保存配置，允许带 BOM。
 - 出现 `Permission denied` 时，检查账户、IdentityFile 和 Agent。提示中列出的认证方式由服务端提供。

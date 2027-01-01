@@ -149,7 +149,7 @@ async function start(options: ConnectOptions, command: string, signal: AbortSign
   child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-16_384) })
   const closed = new Promise<void>((resolve) => {
     child.once('close', (exitCode, exitSignal) => {
-      endFailure ??= exitError(stderr, exitCode, exitSignal)
+      endFailure ??= exitError(stderr, exitCode, exitSignal, options.configPath)
       stderr = ''
       resolve()
     })

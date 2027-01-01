@@ -1,4 +1,5 @@
 /** Read concrete OpenSSH aliases without evaluating configuration commands. */
+import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { glob, mkdtemp, open, realpath, rm, writeFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
@@ -6,6 +7,7 @@ import { homedir, tmpdir, userInfo } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { DesktopSshError } from './errors.ts'
 import type { SshConfigDevice } from './types.ts'
+import { createWindowsSnapshotDirectory, verifyWindowsSources } from './windows-acl.ts'
 
 const MAX_CONFIG_BYTES = 1024 * 1024
 const MAX_FILES = 256
@@ -95,7 +97,7 @@ function includeFiles(pattern: string): AsyncIterable<string> | readonly string[
   return /[*?\[]/u.test(pattern) ? glob(pattern) : [pattern]
 }
 
-async function readConfigFile(canonical: string): Promise<string | undefined> {
+async function readConfigFile(canonical: string, sources?: { path: string; digest: string }[]): Promise<string | undefined> {
   const handle = await open(canonical, constants.O_RDONLY | constants.O_NONBLOCK)
   try {
     const stat = await handle.stat()
@@ -112,6 +114,7 @@ async function readConfigFile(canonical: string): Promise<string | undefined> {
       length += bytesRead
     }
     if (length > MAX_CONFIG_BYTES) throw new DesktopSshError('config-read-failed')
+    sources?.push({ path: canonical, digest: createHash('sha256').update(buffer.subarray(0, length)).digest('base64') })
     // PowerShell and Windows editors may save UTF-8 with a leading BOM.
     return buffer.subarray(0, length).toString().replace(/^\uFEFF/u, '')
   } finally {
@@ -220,9 +223,11 @@ export async function prepareConnectionConfig(configPath?: string): Promise<{ pa
   const home = homedir()
   const userDir = join(home, '.ssh')
   const systemDir = process.platform === 'win32' ? join(process.env.ProgramData ?? 'C:\\ProgramData', 'ssh') : '/etc/ssh'
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-openssh-'))
+  const windows = process.platform === 'win32' ? await createWindowsSnapshotDirectory(tmpdir()) : undefined
+  const sources: { path: string; digest: string }[] = []
+  const directory = windows?.directory ?? await mkdtemp(join(tmpdir(), 'dsh-openssh-'))
   let files = 0
-  const close = async () => { await rm(directory, { force: true, recursive: true }).catch(() => undefined) }
+  const close = windows?.close ?? (async () => { await rm(directory, { force: true, recursive: true }).catch(() => undefined) })
   async function copy(file: string, includeDir: string, parents: ReadonlySet<string>): Promise<string | undefined> {
     if (parents.size >= MAX_DEPTH || ++files > MAX_FILES) throw new DesktopSshError('config-read-failed')
     const canonical = await realpath(file).catch((error: unknown) => {
@@ -230,7 +235,7 @@ export async function prepareConnectionConfig(configPath?: string): Promise<{ pa
       throw error
     })
     if (canonical === undefined || parents.has(canonical)) return undefined
-    const source = await readConfigFile(canonical)
+    const source = await readConfigFile(canonical, windows ? sources : undefined)
     if (source === undefined) return undefined
     const destination = join(directory, String(files))
     const lines: string[] = []
@@ -262,6 +267,7 @@ export async function prepareConnectionConfig(configPath?: string): Promise<{ pa
   try {
     const user = await copy(configPath ?? join(userDir, 'config'), userDir, new Set())
     const system = configPath === undefined ? await copy(join(systemDir, 'ssh_config'), systemDir, new Set()) : undefined
+    if (windows) await verifyWindowsSources(sources)
     const path = join(directory, 'config')
     const defaults = ['Host *', 'StrictHostKeyChecking ask', 'UpdateHostKeys no', 'VerifyHostKeyDNS no',
       'PermitLocalCommand no', 'ForwardAgent no', 'ForwardX11 no', 'ControlMaster no', 'ControlPath none',
@@ -271,8 +277,9 @@ export async function prepareConnectionConfig(configPath?: string): Promise<{ pa
     }
     await writeFile(path, defaults.join('\n') + '\n', { mode: 0o600, flag: 'wx' })
     return { path, close }
-  } catch (_configError) {
+  } catch (error) {
     await close()
+    if (error instanceof DesktopSshError) throw error
     throw new DesktopSshError('config-read-failed')
   }
 }

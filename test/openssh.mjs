@@ -3,27 +3,37 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { join } from 'node:path'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { resolveSshPath } from '../src/ssh-backend/windows.ts'
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { build } from 'esbuild'
 import ssh2 from 'ssh2'
 import { connectTransport } from '../src/ssh-backend/transport.ts'
 import { prepareConnectionConfig } from '../src/ssh-backend/config.ts'
 
-test('system OpenSSH with spaced paths, fingerprint confirmation, password and remote command', {timeout: 35000}, async t => {
+test('system OpenSSH with spaced paths, fingerprint confirmation, password, key permissions and remote command', {timeout: 60000}, async t => {
   const root = await mkdtemp(join(tmpdir(), 'DSH test '))
   t.after(() => rm(root, {recursive:true, force:true}))
   const askpass = join(root, 'askpass.cjs')
   await build({entryPoints:['src/ssh-backend/askpass-cli.ts'], outfile:askpass, bundle:true, platform:'node',format:'cjs'})
   const password = randomBytes(24).toString('hex')
   const key = generateKeyPairSync('rsa', {modulusLength:2048}).privateKey.export({type:'pkcs1',format:'pem'})
+  const identity = join(root,'disposable test key')
+  const keygen = process.platform === 'win32' ? join(dirname(resolveSshPath()),'ssh-keygen.exe') : 'ssh-keygen'
+  execFileSync(keygen,['-q','-t','ed25519','-f',identity,'-N','','-C','fixture'],{windowsHide:true,timeout:5000})
+  const publicKey = ssh2.utils.parseKey(await readFile(identity+'.pub'))
+  assert.equal(publicKey.type,'ssh-ed25519')
   let execReceived = false
   const server = new ssh2.Server({hostKeys:[key]}, client => {
     client.on('error',()=>{})
     client.on('authentication', auth => {
       if (auth.method==='password' && auth.username==='tester' && auth.password===password) auth.accept()
-      else auth.reject(['password'])
+      else if (auth.method==='publickey' && auth.username==='tester' &&
+        auth.key.data.equals(publicKey.getPublicSSH()) &&
+        (!auth.signature || publicKey.verify(auth.blob,auth.signature,auth.hashAlgo)===true)) auth.accept()
+      else auth.reject(['password','publickey'])
     })
     client.on('ready',()=>client.on('session',accept=>accept().on('exec',(accept, reject, info)=>{
       if (!info.command.startsWith('node -e ')) return reject()
@@ -39,11 +49,17 @@ test('system OpenSSH with spaced paths, fingerprint confirmation, password and r
   const file = join(root,'config')
   const known = join(root,'known_hosts').replaceAll('\\','/')
   await writeFile(file, [
-    'Host local-fixture','  HostName 127.0.0.1','  User tester','  Port '+server.address().port,
-    '  UserKnownHostsFile "'+known+'"','  GlobalKnownHostsFile none','  PreferredAuthentications password',
-    '  IdentityAgent none','  PubkeyAuthentication no','',
+    'Host key-fixture','  PreferredAuthentications publickey','  IdentitiesOnly yes',
+    '  IdentityFile "'+identity.replaceAll('\\','/')+'"',
+    'Host local-fixture','  PreferredAuthentications password','  PubkeyAuthentication no',
+    'Host *','  HostName 127.0.0.1','  User tester','  Port '+server.address().port,
+    '  UserKnownHostsFile "'+known+'"','  GlobalKnownHostsFile none',
+    '  IdentityAgent none','',
   ].join('\r\n'), {mode:0o600})
-  const config = await prepareConnectionConfig(file)
+  const config = await prepareConnectionConfig(file).catch(error => {
+    if (process.env.CI) console.log('::error::Snapshot setup '+error.diagnostic?.detail)
+    throw error
+  })
   t.after(config.close)
   const prompts=[]
   try {
@@ -62,6 +78,30 @@ test('system OpenSSH with spaced paths, fingerprint confirmation, password and r
     assert.deepEqual(prompts,['host-key','password'])
     assert.equal(execReceived,true)
     assert.match(e.diagnostic.detail,/Remote command exited · exit 42/)
-    if (process.env.DSH_TEST_ELECTRON && process.versions.electron) await writeFile('desktop-fixture.ok','ok')
   }
+  const loginWithKey = () => connectTransport({configPath:config.path,destination:'key-fixture',options:[]},AbortSignal.timeout(8000))
+  execReceived = false
+  await assert.rejects(loginWithKey(),e => {
+    if (process.env.CI && !execReceived) console.log('::error::Key authentication fixture '+e.diagnostic?.detail)
+    assert.equal(e.diagnostic?.detail,'OpenSSH · Remote command exited · exit 42')
+    return true
+  })
+  assert.equal(execReceived,true)
+
+  // Deliberately expose only the throwaway fixture key to exercise OpenSSH's refusal.
+  if (process.platform==='win32') {
+    const icacls = join(process.env.SystemRoot,'System32','icacls.exe')
+    execFileSync(icacls,[identity,'/grant','*S-1-1-0:R'],{windowsHide:true,timeout:5000})
+  } else {
+    await chmod(identity,0o644)
+  }
+  execReceived = false
+  await assert.rejects(loginWithKey(),e => {
+    if (process.env.CI && !e.diagnostic?.detail.includes('Private key permissions')) console.log('::error::Key permission fixture '+e.diagnostic?.detail)
+    assert.equal(e.code,'authentication-failed')
+    assert.match(e.diagnostic.detail,/Private key permissions/)
+    return true
+  })
+  assert.equal(execReceived,false)
+  if (process.env.DSH_TEST_ELECTRON && process.versions.electron) await writeFile('desktop-fixture.ok','ok')
 })

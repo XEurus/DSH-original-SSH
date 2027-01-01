@@ -1,6 +1,7 @@
 /** Only fixed phrases, numeric context and recognized method names can leave the host.
  * OpenSSH stderr can contain remote banners, proxy command arguments and credentials.
  */
+import { win32 } from 'node:path'
 import { DesktopSshError } from './errors.ts'
 import type { SshErrorCode } from './types.ts'
 
@@ -30,7 +31,20 @@ export function spawnError(error: unknown): DesktopSshError {
   })
 }
 
-export function exitError(stderr: string, exitCode: number | null, signal?: NodeJS.Signals | null): DesktopSshError {
+// Match only the current snapshot. Windows OpenSSH may use mixed separators or a
+// different encoding for the parent path. Never include the reported path in the UI.
+function snapshotFile(stderr: string, configPath?: string): boolean {
+  if (!configPath) return false
+  const directory = win32.basename(win32.dirname(configPath))
+  if (!/^dsh-openssh-[a-z0-9_-]+$/iu.test(directory)) return false
+  const normalized = stderr.replaceAll('\\', '/').toLowerCase()
+  return normalized.split(/\r?\n/u).some(line =>
+    /bad (?:owner or )?permissions/u.test(line) &&
+    line.includes('/' + directory.toLowerCase() + '/') &&
+    /\/(?:config|\d+)["']?\.?\s*$/u.test(line))
+}
+
+export function exitError(stderr: string, exitCode: number | null, signal?: NodeJS.Signals | null, configPath?: string): DesktopSshError {
   const port = /\bport (\d{1,5})\b/iu.exec(stderr)?.[1]
   const line = /\bline\s+(\d{1,6})\b/iu.exec(stderr)?.[1]
   const exit = exitCode !== null ? 'exit ' + exitCode : signal ?? 'closed'
@@ -43,8 +57,15 @@ export function exitError(stderr: string, exitCode: number | null, signal?: Node
   if (/ssh_askpass:|failed to (?:run|start).*askpass|CreateProcessW.*askpass/iu.test(stderr))
     return fail('SSH_ASKPASS', '无法打开 SSH 验证窗口。请检查本机运行权限和认证助手', 'Unable to launch the SSH prompt. Check local permissions and the askpass helper.')
   if (/Host key verification failed/iu.test(stderr)) return fail('Host key verification failed', '', '', 'host-key-rejected')
-  if (/bad permissions|unprotected private key|bad owner or permissions/iu.test(stderr))
-    return fail('Bad owner or permissions', 'SSH 配置或私钥的所有者或文件权限不符合要求', 'OpenSSH rejected the owner or permissions of the configuration or key.')
+  if (/UNPROTECTED PRIVATE KEY FILE|Load key [^\r\n]*: bad permissions|Permissions (?:0\d+ )?for [^\r\n]+ are too open/iu.test(stderr))
+    return fail('Private key permissions', 'OpenSSH 拒绝使用权限过宽的私钥。请核对 IdentityFile 指向的私钥及其访问权限', 'OpenSSH rejected a private key. Check the permissions of the key named by IdentityFile.', 'authentication-failed')
+  if (/bad (?:owner or )?permissions/iu.test(stderr)) {
+    if (snapshotFile(stderr, configPath))
+      return fail('Temporary config permissions', 'OpenSSH 拒绝了插件生成的临时配置。请检查本机临时目录权限', 'OpenSSH rejected the plugin’s temporary configuration. Check the local temporary directory permissions.', 'config-read-failed')
+    if (/Bad owner or permissions on /iu.test(stderr))
+      return fail('SSH config permissions', 'OpenSSH 拒绝了配置文件。请检查 SSH 配置和 Include 文件的所有者与写入权限', 'Check ownership and write permissions on SSH configuration and Include files.', 'config-read-failed')
+    return fail('Bad permissions', 'OpenSSH 报告文件权限错误，未指明文件类型', 'OpenSSH rejected file permissions without identifying the file type.')
+  }
   if (/Bad configuration option|terminating, \d+ bad configuration|unsupported option|Bad port|no argument after keyword|missing argument|garbage at end of line/iu.test(stderr))
     return fail('Bad configuration option', 'SSH 配置存在错误或当前版本不支持的选项。请检查配置和 Include 文件', 'Check the configuration and included files for invalid or unsupported options.', 'config-read-failed', config)
   if (/Can't open user config|cannot open configuration file|could not open .*config/iu.test(stderr))

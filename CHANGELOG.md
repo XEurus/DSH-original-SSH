@@ -1,5 +1,13 @@
 # 版本记录
 
+## 0.1.4
+
+[安装包](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.4/DSH-Original-SSH-0.1.4.tgz) · [校验值](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.4/SHA256SUMS.txt) · [使用指南](docs/usage.md)
+
+- 修复 Windows 临时配置可能继承过宽的访问权限，导致多个主机在认证前都被 OpenSSH 拒绝的问题。只处理插件自己的临时文件。
+- 单独显示临时配置、其他 SSH 配置和私钥的权限错误。反馈问题时无需公开本机路径或账户信息。
+- 增加 Windows 权限回归测试，并验证 OpenSSH 拒绝不安全的配置时能将原因传到设备面板。
+
 ## 0.1.3
 
 [安装包](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.3/DSH-Original-SSH-0.1.3.tgz) · [校验值](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.3/SHA256SUMS.txt) · [使用指南](docs/usage.md)
