@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer, request } from 'node:http'
+import { connect as connectH2, createServer as createH2Server } from 'node:http2'
 import { connect } from 'node:net'
 import { test } from 'node:test'
 import { openGateway } from '../src/ssh-backend/gateway.ts'
@@ -9,6 +10,9 @@ import { openGateway } from '../src/ssh-backend/gateway.ts'
 const iframe = {
   'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe',
   referer: 'dsh-app://app/',
+}
+const sameOriginIframe = {
+  'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe',
 }
 const subresource = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }
 const remoteCookie = 'dsh-auth-example=internal-cookie'
@@ -105,8 +109,16 @@ function websocket(origin, headers) {
 
 async function exchange(launchUrl) {
   const redeemed = await call(launchUrl, iframe)
-  assert.equal(redeemed.status, 303)
-  assert.equal(redeemed.headers.location, '/')
+  assert.equal(redeemed.status, 200)
+  assert.equal(redeemed.headers['content-type'], 'text/html; charset=utf-8')
+  assert.equal(redeemed.body, '<!doctype html><meta http-equiv="refresh" content="0;url=/">')
+  assert.equal(redeemed.headers.location, undefined)
+  assert.equal(redeemed.headers['x-content-type-options'], 'nosniff')
+  const policy = redeemed.headers['content-security-policy'].split(';').map(value => value.trim())
+  for (const directive of ["default-src 'none'", 'frame-ancestors dsh-app://app', "frame-src 'none'",
+    "object-src 'none'", "base-uri 'self'", "form-action 'self'"]) {
+    assert.ok(policy.includes(directive), directive)
+  }
   assert.equal(redeemed.headers['cache-control'], 'no-store')
   assert.equal(redeemed.headers['referrer-policy'], 'no-referrer')
   const [cookie] = redeemed.headers['set-cookie']
@@ -127,9 +139,11 @@ test('exchanges a one-use iframe ticket on one host and keeps its cookie outside
   assert.equal((await call(launchUrl, { ...iframe, host: 'localhost' })).status, 403)
   const cookie = await exchange(launchUrl)
   assert.equal((await call(launchUrl, { ...iframe, cookie })).status, 403)
+  assert.equal((await call(origin + '/', { ...iframe, cookie })).status, 403)
+  assert.equal((await call(origin + '/', { ...sameOriginIframe, 'sec-fetch-site': 'cross-site', cookie })).status, 403)
   assert.equal(received.length, 0)
 
-  const document = await call(origin + '/', { ...iframe, cookie, 'accept-encoding': 'gzip' })
+  const document = await call(origin + '/', { ...sameOriginIframe, cookie, 'accept-encoding': 'gzip' })
   assert.equal(document.status, 200)
   assert.match(document.body, /<script src="\/\.dsh-ssh-devices\/remote\.js" defer><\/script><\/head>/u)
   assert.equal(document.headers['set-cookie'], undefined)
@@ -158,7 +172,7 @@ test('exchanges a one-use iframe ticket on one host and keeps its cookie outside
   other.attach(transport)
   assert.notEqual(other.endpoint.origin, origin)
   assert.notEqual(await exchange(other.endpoint.launchUrl), cookie)
-  assert.equal((await call(other.endpoint.origin + '/', { ...iframe, cookie })).status, 403)
+  assert.equal((await call(other.endpoint.origin + '/', { ...sameOriginIframe, cookie })).status, 403)
 })
 
 test('blocks foreign fetches and navigations, workers and credential-bearing redirects', async (context) => {
@@ -169,6 +183,7 @@ test('blocks foreign fetches and navigations, workers and credential-bearing red
   assert.equal((await call(origin + '/api', { ...subresource, 'sec-fetch-site': 'same-site', cookie })).status, 403)
   assert.equal((await call(origin + '/api', { ...subresource, cookie: `${cookie}; ${cookie}` })).status, 403)
   assert.equal((await call(origin + '/', { ...iframe, cookie, 'sec-fetch-dest': 'document' })).status, 403)
+  assert.equal((await call(origin + '/', { ...sameOriginIframe, cookie, 'sec-fetch-dest': 'document' })).status, 403)
   assert.equal((await call(origin + '/embedding', { ...iframe, cookie })).status, 403)
   assert.equal((await call(origin + '/sw.js', { ...subresource, cookie, 'service-worker': 'script' })).status, 403)
   assert.equal((await call(origin + '/sw.js', { ...subresource, cookie, 'sec-fetch-dest': 'serviceworker' })).status, 403)
@@ -193,6 +208,42 @@ test('blocks foreign fetches and navigations, workers and credential-bearing red
   }
 })
 
+test('preserves POST headers and body through an HTTP/2 CONNECT stream', async (context) => {
+  const { gateway, received, transport } = await environment(context)
+  const relay = createH2Server()
+  relay.on('stream', async stream => {
+    const socket = await transport.open()
+    stream.on('error', () => socket.destroy())
+    stream.on('close', () => socket.destroy())
+    socket.on('error', () => stream.destroy())
+    stream.respond({ ':status': 200 })
+    stream.pipe(socket).pipe(stream)
+  })
+  relay.listen(0, '127.0.0.1')
+  await once(relay, 'listening')
+  const client = connectH2('http://127.0.0.1:' + relay.address().port)
+  context.after(() => { client.destroy(); relay.close() })
+  gateway.attach({
+    ...transport,
+    async open() {
+      const stream = client.request({ ':method': 'CONNECT', ':authority': 'dsh' })
+      await once(stream, 'response')
+      return stream
+    },
+  })
+  const { origin, launchUrl } = gateway.endpoint
+  const cookie = await exchange(launchUrl)
+  const payload = JSON.stringify({ method: 'list', payload: { label: '工作区' } })
+  const response = await call(origin + '/api/session/list', {
+    ...subresource, origin, cookie, 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload),
+  }, payload)
+  assert.equal(response.status, 200)
+  assert.equal(response.body, payload)
+  assert.equal(received[0].method, 'POST')
+  assert.equal(received[0].path, '/api/session/list')
+  assert.equal(received[0].headers['content-type'], 'application/json')
+})
+
 test('admits WebSockets by session and exact Origin, and preserves the browser session on reconnect', async (context) => {
   const { gateway, received, transport } = await environment(context)
   const { origin, launchUrl } = gateway.endpoint
@@ -211,8 +262,8 @@ test('admits WebSockets by session and exact Origin, and preserves the browser s
   const closed = once(ws.socket, 'close')
   gateway.attach(undefined)
   await closed
-  assert.equal((await call(origin + '/', { ...iframe, cookie })).status, 503)
+  assert.equal((await call(origin + '/', { ...sameOriginIframe, cookie })).status, 503)
   gateway.attach(transport)
-  assert.equal((await call(origin + '/', { ...iframe, cookie })).status, 200)
+  assert.equal((await call(origin + '/', { ...sameOriginIframe, cookie })).status, 200)
   assert.equal((await call(launchUrl, iframe)).status, 403)
 })

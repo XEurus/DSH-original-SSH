@@ -3,7 +3,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
-import type { Duplex } from 'node:stream'
+import { Duplex } from 'node:stream'
 import { DesktopSshError } from './errors.ts'
 import type { SshTransport } from './transport.ts'
 import type { SshBrowserEndpoint } from './types.ts'
@@ -155,19 +155,15 @@ export async function openGateway(): Promise<{
     return incoming.headers.host === authority && incoming.headersDistinct.host?.length === 1
   }
 
-  function authorized(incoming: IncomingMessage, path: string, upgrade: boolean): boolean {
+  function authorized(incoming: IncomingMessage, upgrade: boolean): boolean {
     const { cookie, origin: requestOrigin, 'sec-fetch-site': site, 'sec-fetch-dest': destination } = incoming.headers
     if (!redeemed || !correctHost(incoming) || cookie === undefined) return false
     const values = cookie.split(';').map(value => value.trim()).filter(value => value.startsWith(COOKIE_NAME + '='))
     if (values.length !== 1 || !matchesSecret(values[0]?.slice(COOKIE_NAME.length + 1) ?? '', secretBytes)) return false
     if (upgrade) return requestOrigin === origin && (site === undefined || site === 'same-origin')
-    if (incoming.headers['service-worker'] !== undefined || destination === 'serviceworker') return false
+    if (site !== 'same-origin' || incoming.headers['service-worker'] !== undefined || destination === 'serviceworker') return false
     if (incoming.headers['sec-fetch-mode'] === 'navigate' || (typeof destination === 'string' && EMBEDDED_DESTINATIONS.has(destination))) {
       if (!iframeNavigation(incoming)) return false
-      if (site !== 'same-origin') return path === '/' && incoming.method === 'GET' && (requestOrigin === undefined || requestOrigin === PARENT_ORIGIN)
-        && allowedReferrer(incoming.headers.referer, origin)
-    } else if (site !== 'same-origin') {
-      return false
     }
     if (requestOrigin !== undefined) return requestOrigin === origin
     return incoming.method === 'GET' || incoming.method === 'HEAD'
@@ -186,10 +182,14 @@ export async function openGateway(): Promise<{
       return
     }
     redeemed = true
-    response.writeHead(303, {
-      ...browserHeaders(), location: '/',
+    // A 303 keeps the parent's cross-site navigation chain. Start a fresh
+    // navigation from this local document so DSH receives a same-origin GET.
+    response.writeHead(200, {
+      ...browserHeaders(),
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy': `${FRAME_POLICY}; default-src 'none'`,
       'set-cookie': `${COOKIE_NAME}=${secret}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned`,
-    }).end()
+    }).end('<!doctype html><meta http-equiv="refresh" content="0;url=/">')
   }
 
   async function forward(incoming: IncomingMessage, response: ServerResponse) {
@@ -202,7 +202,7 @@ export async function openGateway(): Promise<{
       redeem(incoming, response, path)
       return
     }
-    if (!authorized(incoming, path, false)) {
+    if (!authorized(incoming, false)) {
       sendHttpFailure(response, 403)
       return
     }
@@ -235,8 +235,11 @@ export async function openGateway(): Promise<{
       headers.host = active.authority
       headers.cookie = active.cookie
       if (headers.origin !== undefined) headers.origin = 'http://' + active.authority
+      // Normalize HTTP/1 header strings to bytes before the HTTP/2 tunnel.
+      // Node 24.16 can corrupt a header batched with a binary request body.
       const upstream = request({
-        path, method: incoming.method, headers, createConnection: () => channel, signal: abort.signal,
+        path, method: incoming.method, headers, signal: abort.signal,
+        createConnection: () => Duplex.from({ readable: channel, writable: channel }),
       }, (reply) => {
         const failedReply = () => { if (!response.writableEnded) sendHttpFailure(response, 502) }
         reply.once('error', failedReply)
@@ -263,7 +266,7 @@ export async function openGateway(): Promise<{
   async function upgrade(incoming: IncomingMessage, downstream: Duplex, head: Buffer) {
     const path = incoming.url
     if (!validPath(path) || path.startsWith(RESERVED) || incoming.method !== 'GET'
-      || incoming.headers.upgrade?.toLowerCase() !== 'websocket' || !authorized(incoming, path, true)) {
+      || incoming.headers.upgrade?.toLowerCase() !== 'websocket' || !authorized(incoming, true)) {
       sendUpgradeFailure(downstream, 403)
       return
     }

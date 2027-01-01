@@ -1,4 +1,4 @@
-/** Local caption and the active and pending remote DSH pages. */
+/** Local caption and the remote DSH pages retained by this window. */
 import type { DeviceIndicator } from '../ssh-device-api.ts'
 import { element, icon, statusText } from './dom.ts'
 
@@ -95,17 +95,26 @@ export function createWorkspaces(actions: WorkspaceActions) {
   }
   window.addEventListener('message', receive)
 
+  // Keep the iframe in place. Removing or reparenting it would reload the
+  // workspace, invalidate the one-use launch URL and lose unsent input.
+  function local(): void {
+    if (active) active.frame.inert = true
+    active = undefined
+    indicator = undefined
+    caption.hidden = true
+    label.textContent = ''
+    button.title = 'SSH'
+    button.setAttribute('aria-label', 'SSH')
+    button.setAttribute('aria-busy', 'true')
+  }
+
   function remove(id: number): void {
     const workspace = frames.get(id)
     if (!workspace) return
     frames.delete(id)
     window.clearTimeout(workspace.timeout)
+    if (workspace === active) local()
     workspace.frame.remove()
-    if (workspace === active) {
-      active = undefined
-      caption.hidden = true
-      label.textContent = ''
-    }
   }
 
   function clear(): void {
@@ -114,7 +123,7 @@ export function createWorkspaces(actions: WorkspaceActions) {
   }
 
   return {
-    update, remove, clear,
+    update, local, remove, clear,
     workspace({ id, origin, launchUrl }: { id: number; origin: string; launchUrl: string }) {
       if (frames.has(id)) return
       const url = URL.parse(launchUrl)
@@ -140,13 +149,8 @@ export function createWorkspaces(actions: WorkspaceActions) {
     show(id: number) {
       const candidate = frames.get(id)
       if (!candidate?.ready || candidate === active) return
-      if (active) active.frame.inert = true
       // A repeated ready event must never relay the previous workspace's name to its replacement.
-      indicator = undefined
-      label.textContent = ''
-      button.title = 'SSH'
-      button.setAttribute('aria-label', 'SSH')
-      button.setAttribute('aria-busy', 'true')
+      local()
       active = candidate
       candidate.frame.inert = false
       caption.hidden = false

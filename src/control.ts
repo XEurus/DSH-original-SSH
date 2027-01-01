@@ -6,6 +6,7 @@ interface ControlEvents {
   closePanel():void
   workspace(data:{id:number,origin:string,launchUrl:string}):void
   show(id:number):void
+  local():void
   remove(id:number):void
   offline():void
 }
@@ -54,6 +55,7 @@ export function createControl(events:ControlEvents) {
       case 'update': events.update(data.indicator,data.panel); break
       case 'workspace': events.workspace(data); break
       case 'show': events.show(data.id); break
+      case 'local': events.local(); break
       case 'remove': events.remove(data.id); break
     }
   }

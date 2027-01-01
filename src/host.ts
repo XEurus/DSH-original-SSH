@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
 import { DesktopSshBackend, DesktopSshError } from './ssh-backend/index.ts'
+import { createDeviceStore, type DeviceStore } from './device-store.ts'
 import { DesktopDevices } from './ssh-devices.ts'
 import { deviceAction } from './ssh-device-policy.ts'
 
@@ -15,7 +16,7 @@ interface HostContext {
   effect(cb:()=>()=>Promise<void>, label:string): void
 }
 
-function session(socket: WebSocket, capability: Buffer) {
+function session(socket: WebSocket, capability: Buffer, store: DeviceStore) {
   let authenticated = false
   let language: 'zh' | 'en' = 'zh'
   let dark = false
@@ -35,6 +36,7 @@ function session(socket: WebSocket, capability: Buffer) {
     update,
     showPanel: () => send('open'),
     closePanel: () => send('close'),
+    local: () => send('local'),
     workspace(endpoint, signal, gone) {
       return new Promise((resolve,reject) => {
         const id = ++next
@@ -67,7 +69,7 @@ function session(socket: WebSocket, capability: Buffer) {
         send('workspace', {id,origin:endpoint.origin,launchUrl:endpoint.launchUrl})
       })
     },
-  })
+  }, store)
   socket.on('error', () => socket.terminate())
   socket.on('message', (raw, binary) => {
     if (binary) return socket.terminate()
@@ -85,6 +87,7 @@ function session(socket: WebSocket, capability: Buffer) {
         language = msg.language === 'en' ? 'en' : 'zh'
         dark = msg.dark === true
         update()
+        if (msg.type === 'hello') void devices.start().catch(() => socket.terminate())
         break
       case 'open':
         send('open')
@@ -109,6 +112,7 @@ function session(socket: WebSocket, capability: Buffer) {
 export async function apply(ctx:HostContext) {
   // The Web and CLI profiles cannot provide the trusted Desktop parent frame.
   if (!process.connected || !/[\\/]dsh-desktop-host[\\/]lib[\\/]index\.js$/u.test(process.argv[1] ?? '')) return
+  const store = createDeviceStore()
   const key = randomBytes(32).toString('base64url')
   const capability = Buffer.from(key)
   const server = createServer((_,res) => res.writeHead(403).end())
@@ -128,7 +132,7 @@ export async function apply(ctx:HostContext) {
         req.headers.origin !== 'dsh-app://app' || req.headersDistinct.origin?.length !== 1 ||
         req.headersDistinct.host?.length !== 1 || live.size >= 16) return socket.destroy()
     ws.handleUpgrade(req,socket,head,client => {
-      const done = session(client,capability)
+      const done = session(client,capability,store)
       live.add(done)
       void done.then(() => live.delete(done))
     })

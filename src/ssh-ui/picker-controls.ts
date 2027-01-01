@@ -16,7 +16,7 @@ export function action(text: string, run: () => void, style = '', glyph?: Parame
   const button = element('button', style)
   button.type = 'button'
   if (glyph) button.append(icon(glyph))
-  if (style === 'icon') {
+  if (button.classList.contains('icon')) {
     button.title = text
     button.setAttribute('aria-label', text)
   } else button.append(element('bdi', 'name', text))

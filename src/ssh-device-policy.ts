@@ -11,7 +11,11 @@ function field(value: unknown): value is string {
     && !value.startsWith('-') && !/[\s\p{Cc}\p{Cf}]/u.test(value)
 }
 
-function target(value: unknown): DeviceTarget | undefined {
+function validId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+export function deviceTarget(value: unknown): DeviceTarget | undefined {
   if (!record(value)) return
   if (value.kind === 'alias' && field(value.alias)) return { kind: 'alias', alias: value.alias }
   if (value.kind !== 'manual' || !field(value.host)) return
@@ -19,6 +23,10 @@ function target(value: unknown): DeviceTarget | undefined {
   if (user !== undefined && !field(user)) return
   if (port !== undefined && (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535)) return
   return { kind: 'manual', host: value.host, ...(user === undefined ? {} : { user }), ...(port === undefined ? {} : { port }) }
+}
+
+export function validLabel(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 64 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)
 }
 
 /** Decode only the fields the selector can submit. The backend enforces SSH-specific argument rules.
@@ -34,11 +42,23 @@ export function deviceAction(input: unknown): DeviceAction | undefined {
     case 'close':
     case 'refresh': return { type: input.type }
     case 'connect': {
-      const selected = target(input.target)
+      const selected = deviceTarget(input.target)
       return selected === undefined ? undefined : { type: 'connect', target: selected }
     }
+    case 'switch':
+    case 'reconnect':
+    case 'forget':
+    case 'disconnect':
+      if (validId(input.id)) return { type: input.type, id: input.id }
+      return
+    case 'rename':
+      if (validId(input.id) && validLabel(input.label)) return { type: 'rename', id: input.id, label: input.label.trim() }
+      return
+    case 'autoConnect':
+      if (validId(input.id) && typeof input.enabled === 'boolean') return { type: 'autoConnect', id: input.id, enabled: input.enabled }
+      return
     case 'answer':
-      if (typeof input.id !== 'number' || !Number.isSafeInteger(input.id)) return
+      if (!validId(input.id)) return
       if (typeof input.value === 'boolean' || (typeof input.value === 'string' && input.value.length <= 8192)) {
         return { type: 'answer', id: input.id, value: input.value }
       }

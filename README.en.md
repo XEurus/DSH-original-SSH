@@ -1,13 +1,19 @@
-# DSH original SSH
+# DSH-Original-SSH
 
 > [!WARNING]
 > **AI wrote most of the code. I have not personally reviewed it.** I make no guarantees about code quality, security, stability or results. The plugin runs with your account privileges and opens SSH connections. Review the code and try it in a test environment before relying on it.
 
 [中文](README.md) · [Download v0.1.4](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.4/DSH-Original-SSH-0.1.4.tgz) · [SHA-256](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.4/SHA256SUMS.txt)
 
-A community plugin for [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness). Pick an OpenSSH host in the lower-left corner to switch the current window to its DSH workspace. The previous workspace stays open until its replacement loads.
+A community plugin for [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness). Pick an OpenSSH host in the lower-left corner to switch the current window to its DSH workspace. Switching devices keeps previous workspaces open in the same window.
 
-![The device picker in a connected remote workspace](docs/images/SSH-workspace.png)
+## Switching devices
+
+**The source tree is at v0.1.5-rc.3.** The download above is v0.1.4. To try saved devices and background reconnection, follow the build instructions below and install the resulting archive starting at step 2.
+
+After upgrading, connect to each host once to save it under **My devices**. Select **Local** to leave the remote workspace running, then select the device to return. To keep a device offline across restarts, open its **···** menu and disconnect with auto-connect disabled.
+
+<img src="docs/images/my-devices.png" alt="Saved devices and SSH config aliases" width="320"> <img src="docs/images/device-menu.png" alt="Per-device settings" width="320">
 
 ## Why I built this plugin
 
@@ -24,7 +30,7 @@ I prefer the original DSH Desktop and wanted to keep using my existing desktop p
 
 Use an installed OpenSSH client. The remote SSH account needs access to Node.js and a working DSH installation. No remote plugin installation is required. The plugin checks for a compatible DSH Go service first. On Linux and macOS it can also start the existing `dsh web` executable on loopback. Windows targets require a compatible DSH Go service.
 
-Each workspace uses its own sessions, model settings and plugins. Switching back closes SSH but leaves the remote service running. Some native desktop features, pop-ups, nested frames and external sign-in flows are limited in the embedded Web workspace.
+Each workspace uses its own sessions, model settings and plugins. The first successful connection saves a device under **My devices** with auto-connect enabled. On startup, the plugin reconnects in the background and stays on the local page. Select a device to resume its workspace or complete authentication. The **···** menu lets you rename, reconnect, disconnect, remove or change auto-connect. Disconnecting disables auto-connect and keeps the device. Removing a device leaves SSH config intact. Closing the window releases its connections without stopping remote services. Some native desktop features, pop-ups, nested frames and external sign-in flows are limited in the embedded Web workspace.
 
 ## Compatibility and development
 

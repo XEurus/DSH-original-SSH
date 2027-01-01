@@ -2,6 +2,7 @@
 import type { DevicePanel, DevicePickerApi } from '../ssh-device-api.ts'
 import { element, icon } from './dom.ts'
 import { action, manualEntry, promptEntry } from './picker-controls.ts'
+import { savedDevices } from './picker-saved.ts'
 import { pickerStyle } from './picker-style.ts'
 import { pickerText } from './picker-text.ts'
 
@@ -9,7 +10,7 @@ import { pickerText } from './picker-text.ts'
 function deviceName(name: string) {
   const label = element('bdi', 'name device')
   label.title = name
-  label.append(element('span', 'prefix', name.slice(0, -16)), element('span', 'suffix', name.slice(-16)))
+  label.append(element('span', 'prefix', name.slice(0, -8)), element('span', 'suffix', name.slice(-8)))
   return label
 }
 
@@ -25,9 +26,11 @@ function createView(root: ShadowRoot, api: DevicePickerApi, initial: DevicePanel
   const header = element('header', 'header')
   const content = element('div', 'content')
   const summary = element('div', 'summary')
-  const current = element('div', 'row')
-  current.setAttribute('role', 'status')
+  const connecting = element('div', 'row')
+  connecting.setAttribute('role', 'status')
   const feedback = element('div', 'feedback')
+  const storageError = element('p', 'error')
+  storageError.setAttribute('role', 'alert')
   const error = element('p', 'error')
   error.setAttribute('role', 'alert')
   error.tabIndex = -1
@@ -46,6 +49,7 @@ function createView(root: ShadowRoot, api: DevicePickerApi, initial: DevicePanel
   list.setAttribute('aria-label', t.hosts)
   let state = initial
   let manual = false
+  let visible: HTMLElement | undefined
   let challenge: ReturnType<typeof promptEntry> | undefined
   const clear = (): void => { challenge?.clear?.() }
   const send: DevicePickerApi['send'] = (event) => {
@@ -55,41 +59,67 @@ function createView(root: ShadowRoot, api: DevicePickerApi, initial: DevicePanel
   const close = action(t.close, () => { send({ type: 'close' }) }, 'icon', 'close')
   const refresh = action(t.refresh, () => { send({ type: 'refresh' }) }, 'icon', 'refresh')
   const enter = action(t.manual, () => { manual = true; render(state) }, 'secondary', 'add')
-  const entry = manualEntry(t, send, () => { manual = false; render(state) })
+  const back = (): void => { manual = false; render(state) }
+  const entry = manualEntry(t, send, back)
   const cancel = action(t.cancel, () => { send({ type: 'cancel' }) }, 'secondary')
-  const local = action(t.switchLocal, () => { send({ type: 'local' }) }, 'row', 'computer')
+  const local = action(t.local, () => { send({ type: 'local' }) }, 'row', 'computer')
+  const localCheck = icon('check')
+  local.append(localCheck)
+  const saved = savedDevices(root, t, local, send, () => { render(state) })
   const retry = action(t.retry, () => { send({ type: 'retry' }) }, 'secondary')
   retry.setAttribute('aria-describedby', error.id)
   header.append(heading, close)
   bar.append(element('span', 'caption', t.hosts), refresh)
   searchBox.append(icon('search'), search)
   directory.append(bar, searchBox, list, enter)
-  summary.append(current, local)
-  feedback.append(error, retry)
+  summary.append(local, saved.section, connecting)
+  feedback.append(storageError, error, retry)
   content.append(summary, feedback)
   panel.append(header, content)
   root.replaceChildren(element('style', '', pickerStyle), panel)
 
+  function renderDevices(): void {
+    const localActive = !state.saved.some(device => device.active)
+    if (localActive) local.setAttribute('aria-current', 'true')
+    else local.removeAttribute('aria-current')
+    local.title = localActive ? t.current : t.switchLocal
+    localCheck.toggleAttribute('hidden', !localActive)
+    saved.render(state.saved)
+  }
+
+  summary.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.isComposing || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    if (!(event.target instanceof HTMLButtonElement)) return
+    const choices = [local, ...saved.section.querySelectorAll<HTMLButtonElement>('button.row')]
+    const index = choices.indexOf(event.target)
+    if (index === -1) return
+    if (event.key === 'Home') local.focus()
+    else if (event.key === 'End') choices.at(-1)?.focus()
+    else if (event.key === 'ArrowDown') choices[index + 1]?.focus()
+    else choices[index - 1]?.focus()
+    event.preventDefault()
+  })
+
   function filter(): void {
     const terms = search.value.trim().toLowerCase().split(/\s+/)
+    const savedAliases = new Set(state.saved.map(device => device.alias?.toLowerCase()))
     const rows: HTMLElement[] = []
     const focused = root.activeElement
-    const activeAlias = focused && list.contains(focused) ? focused.textContent : null
+    const activeAlias = focused instanceof HTMLButtonElement && list.contains(focused) ? focused.dataset.alias : undefined
     let restore: HTMLButtonElement | undefined
+    let available = 0
     for (const { alias } of state.devices) {
       const name = alias.toLowerCase()
+      if (savedAliases.has(name)) continue
+      available++
       if (!terms.every(term => name.includes(term))) continue
       const row = element('button', 'row')
       row.type = 'button'
+      row.dataset.alias = alias
       row.addEventListener('click', () => { send({ type: 'connect', target: { kind: 'alias', alias } }) })
-      const selected = state.phase === 'connected' && alias === state.label
       row.append(icon('terminal'), deviceName(alias))
       row.setAttribute('aria-label', alias)
-      if (selected) {
-        row.setAttribute('aria-current', 'true')
-        row.append(icon('check'))
-      }
-      row.disabled = state.loading || selected
+      row.disabled = state.loading
       if (alias === activeAlias) restore = row
       rows.push(row)
     }
@@ -99,13 +129,13 @@ function createView(root: ShadowRoot, api: DevicePickerApi, initial: DevicePanel
     } else {
       list.setAttribute('aria-label', t.hosts)
       if (rows.length === 0) {
-        const empty = element('div', 'empty', state.devices.length ? t.noMatches : t.empty)
+        const empty = element('div', 'empty', available ? t.noMatches : state.devices.length ? t.allSaved : t.empty)
         empty.setAttribute('role', 'status')
         rows.push(empty)
       }
     }
     list.replaceChildren(...rows)
-    if (activeAlias !== null) (restore && !restore.disabled ? restore : search).focus()
+    if (activeAlias !== undefined) (restore && !restore.disabled ? restore : search).focus()
   }
   search.addEventListener('input', filter)
   directory.addEventListener('keydown', (event) => {
@@ -114,10 +144,8 @@ function createView(root: ShadowRoot, api: DevicePickerApi, initial: DevicePanel
     const choices = [...list.querySelectorAll<HTMLButtonElement>('button:enabled')]
     if (event.target === search) {
       if (event.key === 'ArrowDown') choices[0]?.focus()
-      else if (event.key === 'Enter' && !event.repeat) {
-        // Never redirect Enter from a visible, already connected first match to another host.
-        list.querySelector('button')?.click()
-      } else return
+      else if (event.key === 'Enter' && !event.repeat) choices[0]?.click()
+      else return
     } else if (event.target instanceof HTMLButtonElement && list.contains(event.target)) {
       const index = choices.indexOf(event.target)
       if (event.key === 'Home') choices[0]?.focus()
@@ -129,14 +157,20 @@ function createView(root: ShadowRoot, api: DevicePickerApi, initial: DevicePanel
     event.preventDefault()
   })
   const dismiss = (): void => {
-    send({ type: state.prompt ? 'cancel' : 'close' })
+    if (saved.dismiss()) return
+    if (state.prompt || state.phase === 'connecting') send({ type: 'cancel' })
+    else if (manual) back()
+    else send({ type: 'close' })
   }
   panel.addEventListener('cancel', (event) => {
     event.preventDefault()
     dismiss()
   })
   panel.addEventListener('click', (event) => {
-    if (event.target !== panel) return
+    if (event.target !== panel) {
+      saved.closeOutside(event.composedPath())
+      return
+    }
     const bounds = panel.getBoundingClientRect()
     if (event.clientX < bounds.left || event.clientX > bounds.right ||
         event.clientY < bounds.top || event.clientY > bounds.bottom) dismiss()
@@ -149,7 +183,8 @@ function createView(root: ShadowRoot, api: DevicePickerApi, initial: DevicePanel
       if (!event.repeat) dismiss()
     }
     if (event.key !== 'Tab') return
-    const controls = panel.querySelectorAll<HTMLElement>(':is(button, input):enabled:not([hidden])')
+    const controls = Array.from(panel.querySelectorAll<HTMLElement>(':is(button, input):enabled:not([tabindex="-1"])'))
+      .filter(control => !control.closest('[hidden]'))
     const first = controls[0]
     const last = controls[controls.length - 1]
     if (event.shiftKey && root.activeElement === first) {
@@ -169,32 +204,29 @@ function createView(root: ShadowRoot, api: DevicePickerApi, initial: DevicePanel
     }
     const newError = next.error && (state.error !== next.error || !error.textContent)
     state = next
-    const pending = state.phase === 'connecting' || state.phase === 'reconnecting' || !!state.prompt
-    heading.textContent = state.prompt ? t.authentication : t.devices
-    summary.hidden = !!state.prompt
-    local.hidden = state.phase === 'local' || pending
-    if (state.phase === 'local' || state.phase === 'connected') current.setAttribute('aria-current', 'true')
-    else current.removeAttribute('aria-current')
-    if (state.phase === 'local') {
-      current.title = t.current
-      current.replaceChildren(icon('computer'), element('span', 'name', t.local), icon('check'))
-    } else {
-      current.title = state.label ?? ''
-      const status = element('span', 'status', t[state.phase])
-      if (state.phase === 'connected') status.className = 'connected'
-      current.replaceChildren(icon('terminal'), deviceName(state.label ?? t.hosts), status)
+    const starting = state.phase === 'connecting'
+    const pending = starting || !!state.prompt
+    renderDevices()
+    heading.textContent = state.prompt && !saved.managing ? t.authentication : t.devices
+    summary.hidden = starting && !!state.prompt && !saved.managing
+    connecting.hidden = !starting || state.saved.some(device => device.phase === 'connecting' && device.label === state.label)
+    if (!connecting.hidden) connecting.replaceChildren(
+      icon('terminal'), deviceName(state.label ?? t.hosts), element('span', 'status', t.connecting),
+    )
+    retry.hidden = !state.canRetry || pending || saved.managing
+    if (!retry.hidden) {
+      retry.replaceChildren(element('span', 'verb', t.retry))
+      if (state.retryLabel) retry.append(' ', deviceName(state.retryLabel))
+      retry.title = retry.textContent
+      retry.setAttribute('aria-label', retry.title)
     }
-    retry.hidden = !state.canRetry || pending
-    const target = state.retryLabel
-    retry.replaceChildren(element('span', 'verb', t.retry))
-    if (target) retry.append(' ', deviceName(target))
-    retry.title = retry.textContent
-    retry.setAttribute('aria-label', retry.title)
-    feedback.hidden = !state.error && retry.hidden
+    feedback.hidden = !state.storageError && !state.error && retry.hidden
+    if (storageError.textContent !== (state.storageError ?? '')) storageError.textContent = state.storageError ?? ''
     const message = state.error ?? ''
     if (newError || !state.error) {
       error.textContent = state.language === 'zh' ? message.replace(/。$/u, '') : message
     }
+    if (saved.managing) return
     let section: HTMLElement
     let focus: HTMLElement
     if (state.prompt) {
@@ -208,14 +240,16 @@ function createView(root: ShadowRoot, api: DevicePickerApi, initial: DevicePanel
       focus = entry.focus
     } else {
       section = directory
-      focus = search
+      focus = state.saved.length && !visible ? local : search
       refresh.disabled = state.loading
       list.setAttribute('aria-busy', String(state.loading))
       filter()
     }
     if (newError && !pending) focus = error
-    if (content.lastElementChild !== section) {
-      content.replaceChildren(summary, feedback, section)
+    if (visible !== section) {
+      visible?.remove()
+      visible = section
+      content.append(section)
       content.scrollTop = 0
       focus.focus()
     } else if (newError || !root.activeElement) focus.focus()

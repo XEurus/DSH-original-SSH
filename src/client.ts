@@ -94,6 +94,7 @@ export function apply(ctx: ClientContext): void {
       closePanel() { if (generation === current) closePanel() },
       workspace(data) { if (generation === current) workspaces?.workspace(data) },
       show(id) { if (generation === current) workspaces?.show(id) },
+      local() { if (generation === current) workspaces?.local() },
       remove(id) { if (generation === current) workspaces?.remove(id) },
       offline() {
         if (generation !== current) return

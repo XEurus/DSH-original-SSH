@@ -1,4 +1,4 @@
-# DSH original SSH
+# DSH-Original-SSH
 
 ## Readme也是AI写的 所以读起来怪怪的 俺比较懒 不改了 意思差不多 
 在原版 [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness) 的左下角选择 SSH 主机，在同一个窗口使用远端工作区。插件直接读取本机 OpenSSH 配置，已有的主机别名可以直接搜索和连接。
@@ -9,8 +9,18 @@
 > **本项目的主要代码由 AI 编写，本人没有进行代码审查（Code Review）。** 我不对代码质量、安全性、稳定性或使用结果作任何保证。插件会以你的账户权限运行并发起 SSH 连接，请在使用前自行审查代码、评估风险，先在测试环境中试用。
 
 **[下载插件 v0.1.4](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.4/DSH-Original-SSH-0.1.4.tgz)** · [安装与排错](docs/usage.md) · [开发与测试](docs/development.md) · [English](README.en.md)
-：
-![连接 work-machine 后的设备面板，可搜索其他主机或切回本机](docs/images/SSH-workspace.png)
+
+## 在本机和远端之间切换
+
+**当前源码为 v0.1.5-rc.3**。上方下载链接指向已发布的 v0.1.4。要体验「我的设备」和后台自动连接，请按[开发指南](docs/development.md#从源码构建)打包，再从下方安装步骤的第 2 步开始操作。
+
+第一次从 **SSH 配置** 选择主机，或用 **手动连接** 输入地址。连接成功后，设备会出现在 **我的设备** 中。从旧版升级后，常用主机各连接一次即可保存。
+
+- **临时切回本机** 时直接点「本机」。SSH 连接和远端工作区会保留，点设备名即可回来。
+- **重启 Desktop** 后，插件默认在后台尝试恢复连接，当前页面停留在本机。看到「需要验证」时，点设备名继续。
+- **想让设备保持离线** 时，在设备旁的「···」里选择「断开并关闭自动连接」。设备仍会保留，之后可以手动连接。
+
+<img src="docs/images/my-devices.png" alt="我的设备与 SSH 配置分开显示" width="320"> <img src="docs/images/device-menu.png" alt="设备菜单中的自动连接、重连、断开、改名和移除选项" width="320">
 
 ## 为什么做这个插件
 
@@ -42,7 +52,9 @@
 
 - 新工作区加载完成后，整个窗口才切换到所选设备。连接失败时保留原工作区。
 - 远端有自己的会话、模型设置和插件。每次显示一台设备，插件不会把本机 API Key 同步到远端。
-- 点击左下角的主机名或顶栏 **SSH** 即可切回本机。此时 SSH 隧道关闭，远端服务和任务可以继续运行。
+- 设备菜单里的「修改显示名称」和「移除设备」只影响插件保存的记录，不会改动 SSH Config。
+
+![远端工作区和左下角设备入口](docs/images/SSH-workspace.png)
 
 ## 兼容性
 
