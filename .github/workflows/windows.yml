@@ -24,26 +24,43 @@ jobs:
       - run: ssh -V
       - run: npm run typecheck
       - run: npm test
-      - name: Exercise packaged Desktop as the Windows authentication helper
+      - name: Download and verify the pinned Windows Desktop installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $root = Join-Path $env:RUNNER_TEMP 'DSH Desktop'
           New-Item -ItemType Directory -Path $root | Out-Null
           $installer = Join-Path $root 'setup.exe'
-          curl.exe -fsSL --retry 2 --max-time 100 https://download.deepseek.com/dsh-desk/bin/win-x64/stable/deepseek-harness-0.4.0-rc.2-win-x64.exe -o $installer
-          if ($LASTEXITCODE) { throw 'Desktop download failed' }
+          curl.exe -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 85 https://download.deepseek.com/dsh-desk/bin/win-x64/stable/deepseek-harness-0.4.0-rc.2-win-x64.exe -o $installer
+          if ($LASTEXITCODE) { Write-Output "::error::Desktop download failed with curl exit $LASTEXITCODE"; exit 1 }
           $digest = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash $installer -Algorithm SHA512).Hash))
-          if ($digest -cne 'UrTaI7TfAHenK88covf2IoxVvFjFnkfbeoSuFQjeGm+0EDhT75WalmYPaPDjt78afMMyEG87qJ/MZHF+5zbRVA==') { throw 'Desktop checksum mismatch' }
+          if ($digest -cne 'UrTaI7TfAHenK88covf2IoxVvFjFnkfbeoSuFQjeGm+0EDhT75WalmYPaPDjt78afMMyEG87qJ/MZHF+5zbRVA==') { Write-Output '::error::Desktop checksum mismatch'; exit 1 }
+      - name: Extract Desktop and bundle the OpenSSH test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'DSH Desktop'
+          $installer = Join-Path $root 'setup.exe'
           7z x $installer "-o$root" -y | Out-Null
           $archive = Get-ChildItem $root -Recurse -Filter 'app-64.7z' | Select-Object -First 1
           if (!$archive) { throw 'Desktop archive missing' }
           7z x $archive.FullName "-o$root\app" -y | Out-Null
           $exe = Get-ChildItem "$root\app" -Filter '*.exe' | Where-Object Name -Match 'deepseek|harness|dsh' | Select-Object -First 1
           if (!$exe) { throw 'Desktop executable missing' }
-          $env:DSH_TEST_ELECTRON = $exe.FullName
-          $env:ELECTRON_RUN_AS_NODE = '1'
+          "DSH_TEST_ELECTRON=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           & .\node_modules\.bin\esbuild.cmd test/openssh.mjs --platform=node --packages=external --bundle --outfile=test/desktop-fixture.cjs
           if ($LASTEXITCODE) { throw 'Fixture build failed' }
-          $process = Start-Process -FilePath $exe.FullName -ArgumentList 'test/desktop-fixture.cjs' -Wait -PassThru -NoNewWindow
-          if ($process.ExitCode -ne 0 -or !(Test-Path 'desktop-fixture.ok')) { throw 'Desktop fixture did not complete' }
+      - name: Verify two independent sessions with packaged Desktop
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
+        run: |
+          foreach ($attempt in 1..2) {
+            Remove-Item -LiteralPath 'desktop-fixture.ok' -Force -ErrorAction SilentlyContinue
+            $process = Start-Process -FilePath $env:DSH_TEST_ELECTRON -ArgumentList 'test/desktop-fixture.cjs' -Wait -PassThru -NoNewWindow
+            if ($process.ExitCode -ne 0 -or !(Test-Path 'desktop-fixture.ok')) {
+              Write-Output "::error::Desktop session $attempt failed with exit $($process.ExitCode)"
+              exit 1
+            }
+          }
