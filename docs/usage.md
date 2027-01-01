@@ -1,13 +1,13 @@
 # 安装、连接与排错
 
-[返回首页](../README.md) · [下载 v0.1.2](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.2/DSH-Original-SSH-0.1.2.tgz) · [安全说明](security.md)
+[返回首页](../README.md) · [下载 v0.1.3](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.3/DSH-Original-SSH-0.1.3.tgz) · [安全说明](security.md)
 
 ## 安装到 Desktop
 
 插件只装在本机原版 Desktop 的 `desktop` 配置里。不要在远端再装一份。如果以前运行过内置 SSH 入口的定制客户端，请先退出它。
 
 1. 下载 Release 中的 `.tgz`，保留文件名和扩展名。把文件放在长期保留的位置，配置记录中会引用这个路径。
-2. 在 **插件 → 添加插件** 输入文件的完整路径。Windows 路径示例为 `C:\DSH\plugins\DSH-Original-SSH-0.1.2.tgz`。请使用实际文件路径，输入框中无需加引号。
+2. 在 **插件 → 添加插件** 输入文件的完整路径。Windows 路径示例为 `C:\DSH\plugins\DSH-Original-SSH-0.1.3.tgz`。请使用实际文件路径，输入框中无需加引号。
 3. 点击 **安装**，等待安装任务结束，再点 **立即启用**。
 4. 完全退出 Desktop 并重启。检查「已安装」里的 `dsh-ssh-devices` 是否显示「运行中」，再检查左下角的 **本机** 按钮。
 
@@ -18,7 +18,7 @@
 首次使用时，先启动一次 Desktop 以初始化配置，然后完全退出。确认 `dsh --version` 对应要使用的桌面版本，在下载文件所在目录运行以下命令。
 
 ```sh
-dsh plugin --profile desktop add ./DSH-Original-SSH-0.1.2.tgz --offline
+dsh plugin --profile desktop add ./DSH-Original-SSH-0.1.3.tgz --offline
 ```
 
 安装包已包含运行所需的脚本。没有配置 Desktop 配套命令的用户可以直接使用图形界面。

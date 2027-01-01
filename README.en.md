@@ -3,7 +3,7 @@
 > [!WARNING]
 > **AI wrote most of the code. I have not personally reviewed it.** I make no guarantees about code quality, security, stability or results. The plugin runs with your account privileges and opens SSH connections. Review the code and try it in a test environment before relying on it.
 
-[中文](README.md) · [Download v0.1.2](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.2/DSH-Original-SSH-0.1.2.tgz) · [SHA-256](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.2/SHA256SUMS.txt)
+[中文](README.md) · [Download v0.1.3](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.3/DSH-Original-SSH-0.1.3.tgz) · [SHA-256](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.3/SHA256SUMS.txt)
 
 A community plugin for [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness). Pick an OpenSSH host in the lower-left corner to switch the current window to its DSH workspace. The previous workspace stays open until its replacement loads.
 
@@ -17,7 +17,7 @@ I prefer the original DSH Desktop and wanted to keep using my existing desktop p
 
 ## Installation
 
-1. Download the `DSH-Original-SSH-0.1.2.tgz` file and keep it in a stable location. Leave it compressed.
+1. Download the `DSH-Original-SSH-0.1.3.tgz` file and keep it in a stable location. Leave it compressed.
 2. Open **Plugins → Add plugin** in the official desktop app. Paste the full local path, install the package and enable it.
 3. Quit the app completely and restart it. Open the device picker in the lower-left corner.
 4. Select an alias from `~/.ssh/config` (Windows uses `%USERPROFILE%\.ssh\config`) or enter a host manually. Verify the server fingerprint through a trusted channel before accepting it.

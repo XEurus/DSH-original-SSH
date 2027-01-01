@@ -1,4 +1,4 @@
-name: Windows OpenSSH
+name: Desktop OpenSSH
 on:
   push:
     branches: [main]
@@ -6,8 +6,12 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
+  openssh:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -17,10 +21,11 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: ssh.exe -V
+      - run: ssh -V
       - run: npm run typecheck
       - run: npm test
       - name: Exercise packaged Desktop as the Windows authentication helper
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $root = Join-Path $env:RUNNER_TEMP 'DSH Desktop'

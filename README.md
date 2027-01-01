@@ -8,7 +8,7 @@
 > 这玩意可能涉及一些安全问题，但是我主要在局域网/有其他外层保护的情况下使用 所以：
 > **本项目的主要代码由 AI 编写，本人没有进行代码审查（Code Review）。** 我不对代码质量、安全性、稳定性或使用结果作任何保证。插件会以你的账户权限运行并发起 SSH 连接，请在使用前自行审查代码、评估风险，先在测试环境中试用。
 
-**[下载插件 v0.1.2](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.2/DSH-Original-SSH-0.1.2.tgz)** · [安装与排错](docs/usage.md) · [开发与测试](docs/development.md) · [English](README.en.md)
+**[下载插件 v0.1.3](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.3/DSH-Original-SSH-0.1.3.tgz)** · [安装与排错](docs/usage.md) · [开发与测试](docs/development.md) · [English](README.en.md)
 ：
 ![连接 work-machine 后的设备面板，可搜索其他主机或切回本机](docs/images/SSH-workspace.png)
 
@@ -22,7 +22,7 @@
 
 在本机安装这个社区插件即可，远端无需安装插件。请先确认本机能使用 `ssh` 命令，并且远端 SSH 会话能找到 Node.js 和 `dsh`。实测使用 Node.js 24 和 DSH Desktop 0.4.0-rc.2。
 
-1. 点击上方链接直接下载 `.tgz` 安装包，保存到固定目录，无需解压。可用 [SHA-256 校验值](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.2/SHA256SUMS.txt) 核对文件。
+1. 点击上方链接直接下载 `.tgz` 安装包，保存到固定目录，无需解压。可用 [SHA-256 校验值](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.3/SHA256SUMS.txt) 核对文件。
 2. 打开 Desktop 的 **插件 → 添加插件**，粘贴压缩包的完整本地路径，点击 **安装**，完成后点击 **立即启用**。
 3. **完全退出并重新启动 Desktop**。即使插件管理器显示「运行中」，首次启用后也要重启才能看到设备入口。
 4. 点击左下角 **本机**，选择 SSH 别名或点 **手动连接**。首次连接时，通过独立渠道核对服务器指纹，再选择「信任并连接」。

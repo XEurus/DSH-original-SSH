@@ -18,12 +18,12 @@ function shellQuote(value: string): string {
   return "'" + value.replaceAll("'", "'\\''") + "'"
 }
 
-function parsePrompt(text: string, hint: string, host: string): SshPrompt | undefined {
+export function parsePrompt(text: string, hint: string, host: string): SshPrompt | undefined {
   const confirmation = /Are you sure you want to continue connecting \(yes\/no(?:\/\[fingerprint\])?\)\?\s*$/u
   if (hint === 'confirm' || confirmation.test(text)) {
     const description = /^The authenticity of host '([^'\r\n]+)' can't be established\.\r?\n/u.exec(text)?.[1] ?? ''
     const authenticity = /^([a-z0-9_.:[\]%-]+)(?: \([a-z0-9_.:[\]%-]+\))?$/iu.exec(description)
-    const key = /^([a-z0-9_-]+) key fingerprint is (SHA256:[a-z0-9+/]{43})\.[ \t]*$/imu.exec(text)
+    const key = /^([a-z0-9_-]+) key fingerprint is:? (SHA256:[a-z0-9+/]{43})\.?[ \t]*$/imu.exec(text)
     if ((hint !== '' && hint !== 'confirm') || authenticity?.[1] === undefined || key?.[1] === undefined
       || key[2] === undefined || !confirmation.test(text)) return undefined
     return { kind: 'host-key', keyType: key[1], fingerprint: key[2], host: authenticity[1] }
