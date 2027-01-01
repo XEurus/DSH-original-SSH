@@ -34,3 +34,19 @@ test('missing client is diagnosed without leaking its path',async()=>{
     sshPath:join(tmpdir(),'private-nonexistent-ssh-client.exe'),configPath:'unused',destination:'unused',options:[],
   },AbortSignal.timeout(3000)),e=>e.code==='ssh-not-found' && /ENOENT/.test(e.diagnostic.detail) && !e.diagnostic.detail.includes('private'))
 })
+
+test('system SSH reports a malformed configuration before any network access', async t=>{
+  const {mkdtemp,rm,writeFile}=await import('node:fs/promises')
+  const root=await mkdtemp(join(tmpdir(),'ssh invalid '))
+  t.after(()=>rm(root,{force:true,recursive:true}))
+  const configPath=join(root,'config')
+  await writeFile(configPath,'Host *\n  UnknownPrivateSetting my-secret\n',{mode:0o600})
+  await assert.rejects(connectTransport({
+    configPath,destination:'127.0.0.1',options:[],
+  },AbortSignal.timeout(5000)),e=>{
+    assert.equal(e.code,'config-read-failed')
+    assert.match(e.diagnostic.detail,/Bad configuration option · line 2 · exit 255/)
+    assert.doesNotMatch(JSON.stringify(e), /UnknownPrivateSetting|my-secret|ssh invalid/i)
+    return true
+  })
+})

@@ -1,5 +1,13 @@
 # 版本记录
 
+## 0.1.2
+
+[安装包](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.2/DSH-Original-SSH-0.1.2.tgz) · [校验值](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.2/SHA256SUMS.txt) · [使用指南](docs/usage.md)
+
+- Windows 优先使用系统 OpenSSH 客户端，支持带 UTF-8 BOM 的配置和 Include 文件。
+- 设备面板显示连接失败的阶段、常见原因和可用的错误码。刷新列表时保留详情。界面不会直接回显 SSH 原始错误流。
+- 增加 Windows OpenSSH 和桌面认证助手测试，覆盖指纹确认、密码认证、配置与远端命令退出码。
+
 ## 0.1.1
 
 [安装包](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.1/DSH-Original-SSH-0.1.1.tgz) · [校验值](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.1/SHA256SUMS.txt) · [使用指南](docs/usage.md)

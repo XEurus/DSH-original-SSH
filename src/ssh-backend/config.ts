@@ -112,7 +112,8 @@ async function readConfigFile(canonical: string): Promise<string | undefined> {
       length += bytesRead
     }
     if (length > MAX_CONFIG_BYTES) throw new DesktopSshError('config-read-failed')
-    return buffer.subarray(0, length).toString()
+    // PowerShell and Windows editors may save UTF-8 with a leading BOM.
+    return buffer.subarray(0, length).toString().replace(/^\uFEFF/u, '')
   } finally {
     await handle.close()
   }

@@ -1,4 +1,5 @@
 /** One system OpenSSH process with a private HTTP/2 carrier on its standard streams. */
+import { resolveSshPath } from './windows.ts'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
@@ -88,6 +89,7 @@ async function describeRemote(client: ClientHttp2Session, signal: AbortSignal): 
 
 async function start(options: ConnectOptions, command: string, signal: AbortSignal): Promise<SshTransport> {
   signal.throwIfAborted()
+  const executable = options.sshPath ?? resolveSshPath()
   const askpass = await startAskpass(options, options.destination, signal).catch(error => {
     signal.throwIfAborted()
     if (error instanceof DesktopSshError && error.diagnostic) throw error
@@ -105,7 +107,8 @@ async function start(options: ConnectOptions, command: string, signal: AbortSign
     ...options.options, '--', options.destination, command]
   let child: import('node:child_process').ChildProcessWithoutNullStreams
   try {
-    child = spawn(options.sshPath ?? (process.platform === 'win32' ? 'ssh.exe' : 'ssh'), args, {
+    child = spawn(executable, args, {
+      shell: false,
       stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
       env: { ...process.env, LC_ALL: 'C', LANG: 'C', ...askpass.env },
     })

@@ -1,13 +1,13 @@
 # 安装、连接与排错
 
-[返回首页](../README.md) · [下载 v0.1.1](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.1/DSH-Original-SSH-0.1.1.tgz) · [安全说明](security.md)
+[返回首页](../README.md) · [下载 v0.1.2](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.2/DSH-Original-SSH-0.1.2.tgz) · [安全说明](security.md)
 
 ## 安装到 Desktop
 
 插件只装在本机原版 Desktop 的 `desktop` 配置里。不要在远端再装一份。如果以前运行过内置 SSH 入口的定制客户端，请先退出它。
 
 1. 下载 Release 中的 `.tgz`，保留文件名和扩展名。把文件放在长期保留的位置，配置记录中会引用这个路径。
-2. 在 **插件 → 添加插件** 输入文件的完整路径。Windows 路径示例为 `C:\DSH\plugins\DSH-Original-SSH-0.1.1.tgz`。请使用实际文件路径，输入框中无需加引号。
+2. 在 **插件 → 添加插件** 输入文件的完整路径。Windows 路径示例为 `C:\DSH\plugins\DSH-Original-SSH-0.1.2.tgz`。请使用实际文件路径，输入框中无需加引号。
 3. 点击 **安装**，等待安装任务结束，再点 **立即启用**。
 4. 完全退出 Desktop 并重启。检查「已安装」里的 `dsh-ssh-devices` 是否显示「运行中」，再检查左下角的 **本机** 按钮。
 
@@ -18,7 +18,7 @@
 首次使用时，先启动一次 Desktop 以初始化配置，然后完全退出。确认 `dsh --version` 对应要使用的桌面版本，在下载文件所在目录运行以下命令。
 
 ```sh
-dsh plugin --profile desktop add ./DSH-Original-SSH-0.1.1.tgz --offline
+dsh plugin --profile desktop add ./DSH-Original-SSH-0.1.2.tgz --offline
 ```
 
 安装包已包含运行所需的脚本。没有配置 Desktop 配套命令的用户可以直接使用图形界面。
@@ -72,6 +72,26 @@ curl --unix-socket "$HOME/.dsh-desktop-remote/control.sock" -X POST http://local
 ```
 
 此命令不管理 DSH Go 的服务。若远端异常关机后控制套接字仍在，先检查是否还有运行中的进程，避免重复启动。
+
+## Windows 能看到主机，但点击后连接失败
+
+设备列表由插件读取。点击主机后，插件直接启动系统 OpenSSH，优先使用 Windows 自带的 `System32\OpenSSH\ssh.exe`，找不到时再查找 PATH 中的客户端。此步骤不使用 PowerShell 的别名、函数或配置脚本。自定义的 ProxyCommand 仍需在 Desktop 的环境里可用。
+
+在 PowerShell 中把 `my-cloud` 换成同一个主机别名，依次检查客户端、登录和远端命令。首次连接前核对主机指纹。
+
+```powershell
+$ssh = "$env:WINDIR\System32\OpenSSH\ssh.exe"
+if (!(Test-Path $ssh)) { $ssh = (Get-Command ssh.exe -CommandType Application).Source }
+& $ssh -V
+& $ssh -T my-cloud "node --version"
+& $ssh -T my-cloud "dsh --version"
+```
+
+- 出现 `ENOENT` 时，检查 Windows 可选功能中的 OpenSSH 客户端，安装后完全退出并重开 Desktop。
+- 出现 `Bad configuration option` 时，检查 config 和 Include 文件。插件会生成临时配置，OpenSSH 给出的行号可能与原文件不同。使用 UTF-8 保存配置，允许带 BOM。
+- 出现 `Permission denied` 时，检查账户、IdentityFile 和 Agent。提示中列出的认证方式由服务端提供。
+- 出现 `Connection refused` 时，核对端口和远端 SSH 服务。单独的 `exit 255` 无法确定原因，请同时查看前面的报错。
+- 如果两条远端命令都成功，反馈时请附插件版本、`ssh.exe -V` 版本和设备面板错误文字。请勿发送完整 SSH 配置、调试日志、密码、私钥或令牌。
 
 ## 常见问题
 
