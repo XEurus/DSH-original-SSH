@@ -3,7 +3,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
-import { DesktopSshBackend } from './ssh-backend/index.ts'
+import { DesktopSshBackend, DesktopSshError } from './ssh-backend/index.ts'
 import { DesktopDevices } from './ssh-devices.ts'
 import { deviceAction } from './ssh-device-policy.ts'
 
@@ -45,7 +45,14 @@ function session(socket: WebSocket, capability: Buffer) {
           if (views.delete(id)) send('remove',{id})
         }
         const cancel = () => { remove(); reject(new Error('Workspace unavailable')) }
-        const limit = setTimeout(cancel, 45_000)
+        const limit = setTimeout(() => {
+          remove()
+          reject(new DesktopSshError('remote-dsh-unavailable', {
+            zh: 'SSH 已连接，等待工作区加载超时。请检查本机代理是否拦截 *.localhost',
+            en: 'SSH connected, but the workspace timed out. Check proxy exclusions for *.localhost.',
+            detail: 'Workspace timeout · 45 s',
+          }))
+        }, 45_000)
         if (signal.aborted) { cancel(); return }
         signal.addEventListener('abort', cancel, {once:true})
         views.set(id, {

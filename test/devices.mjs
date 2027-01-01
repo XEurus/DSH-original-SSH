@@ -111,3 +111,17 @@ test('prompts are single-use and disappear on cancellation',async()=>{
   await pending
   await app.dispose()
 })
+
+test('a failed connection retains details after a configuration refresh until retry',async()=>{
+  const {app,views,links}=shell()
+  await app.refresh()
+  const first=app.dispatch(connect('first'))
+  await Promise.resolve()
+  links[0].report({phase:'error',code:'config-read-failed',diagnostic:{zh:'配置错误',en:'Invalid configuration',detail:'OpenSSH · line 12 · exit 255'}})
+  views[0].ready()
+  await first
+  await app.refresh()
+  assert.match(app.panel('zh',false).error,/配置错误\nOpenSSH · line 12 · exit 255/)
+  assert.match(app.panel('en',false).error,/Invalid configuration/)
+  assert.equal(app.panel('zh',false).retryLabel,'first')
+})

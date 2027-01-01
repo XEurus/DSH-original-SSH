@@ -25,6 +25,12 @@ export type SshErrorCode = 'invalid-target' | 'config-read-failed' | 'ssh-not-fo
   | 'cancelled' | 'timeout' | 'remote-node-not-found' | 'remote-dsh-not-found'
   | 'remote-dsh-start-failed' | 'remote-dsh-unavailable' | 'disconnected'
 
-/** The main process may send this connection state to the renderer. */
+/** Only sanitized diagnostics may be sent to the renderer. */
+export interface SshDiagnostic {
+  readonly zh: string
+  readonly en: string
+  readonly detail: string
+}
+
 export type SshStatus = { readonly phase: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' }
-  | { readonly phase: 'error'; readonly code: SshErrorCode }
+  | { readonly phase: 'error'; readonly code: SshErrorCode; readonly diagnostic?: SshDiagnostic }

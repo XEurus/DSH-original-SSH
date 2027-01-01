@@ -1,5 +1,5 @@
 /** Structured SSH errors with fixed messages safe for main-process diagnostics. */
-import type { SshErrorCode } from './types.ts'
+import type { SshDiagnostic, SshErrorCode } from './types.ts'
 
 const messages: Record<SshErrorCode, string> = {
   'invalid-target': 'Select an SSH configuration alias or enter a valid SSH address.',
@@ -22,9 +22,12 @@ const messages: Record<SshErrorCode, string> = {
 export class DesktopSshError extends Error {
   readonly code: SshErrorCode
 
-  constructor(code: SshErrorCode) {
+  readonly diagnostic?: SshDiagnostic
+
+  constructor(code: SshErrorCode, diagnostic?: SshDiagnostic) {
     super(messages[code])
     this.name = 'DesktopSshError'
     this.code = code
+    this.diagnostic = diagnostic
   }
 }

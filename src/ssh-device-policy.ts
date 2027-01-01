@@ -1,6 +1,6 @@
 /** IPC decoding, navigation policy and user-facing errors for the desktop SSH selector. */
 import type { DeviceAction, DeviceTarget } from './ssh-device-api.ts'
-import type { SshErrorCode } from './ssh-backend/types.ts'
+import type { SshDiagnostic, SshErrorCode } from './ssh-backend/types.ts'
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -54,7 +54,7 @@ const messages = {
   'host-key-rejected': ['未信任该主机指纹，连接已停止', 'The host key was not accepted. Connection stopped.'],
   'host-key-changed': ['主机密钥已变化，已阻止连接。请向管理员核实新指纹', 'Host key changed. Connection blocked. Verify the new fingerprint with the administrator.'],
   'authentication-failed': ['SSH 认证失败。请检查账户、密钥或密码', 'SSH authentication failed. Check your account, key or password.'],
-  'ssh-failed': ['SSH 连接失败。请检查地址和本机 SSH 配置', 'SSH connection failed. Check the address and SSH configuration.'],
+  'ssh-failed': ['SSH 连接意外中断，未收到可识别的错误信息', 'SSH ended without a recognized error.'],
   cancelled: ['连接已取消', 'Connection cancelled.'],
   timeout: ['连接超时。请检查主机和网络', 'Connection timed out. Check the host and network.'],
   'remote-node-not-found': ['远端找不到 Node.js。请确认 SSH 会话能运行 node', 'Node.js was not found on the device. Check the SSH session PATH.'],
@@ -68,6 +68,7 @@ const messages = {
  * @param language - Local shell language.
  * @returns An actionable message without raw subprocess output.
  */
-export function deviceError(code: SshErrorCode, language: 'zh' | 'en'): string {
-  return messages[code][language === 'zh' ? 0 : 1]
+export function deviceError(code: SshErrorCode, language: 'zh' | 'en', diagnostic?: SshDiagnostic): string {
+  const hint = diagnostic?.[language] || messages[code][language === 'zh' ? 0 : 1]
+  return hint + '\n' + (diagnostic?.detail || code)
 }

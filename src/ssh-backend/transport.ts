@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { connect, type ClientHttp2Session } from 'node:http2'
 import { Duplex } from 'node:stream'
 import { startAskpass, type AskpassOptions } from './askpass.ts'
+import { exitError, spawnError, stageError } from './diagnostics.ts'
 import { DesktopSshError } from './errors.ts'
 import { remotePayload, type RemoteReady } from './remote.ts'
 
@@ -26,17 +27,6 @@ interface ConnectOptions extends AskpassOptions {
   configPath: string
   destination: string
   options: readonly string[]
-}
-
-function exitError(stderr: string, exitCode: number | null): DesktopSshError {
-  if (/REMOTE HOST IDENTIFICATION HAS CHANGED|POSSIBLE DNS SPOOFING DETECTED|REVOKED HOST KEY DETECTED/u.test(stderr)) {
-    return new DesktopSshError('host-key-changed')
-  }
-  if (/Host key verification failed/u.test(stderr)) return new DesktopSshError('host-key-rejected')
-  if (/Permission denied|Too many authentication failures/u.test(stderr)) return new DesktopSshError('authentication-failed')
-  if (/Connection timed out|Operation timed out/u.test(stderr)) return new DesktopSshError('timeout')
-  if (exitCode === 127 || /node.*(?:not found|not recognized)/iu.test(stderr)) return new DesktopSshError('remote-node-not-found')
-  return new DesktopSshError('ssh-failed')
 }
 
 function stopProcess(child: ChildProcess, signal: NodeJS.Signals) {
@@ -98,7 +88,11 @@ async function describeRemote(client: ClientHttp2Session, signal: AbortSignal): 
 
 async function start(options: ConnectOptions, command: string, signal: AbortSignal): Promise<SshTransport> {
   signal.throwIfAborted()
-  const askpass = await startAskpass(options, options.destination, signal)
+  const askpass = await startAskpass(options, options.destination, signal).catch(error => {
+    signal.throwIfAborted()
+    if (error instanceof DesktopSshError && error.diagnostic) throw error
+    throw stageError('askpass', error)
+  })
   try {
     signal.throwIfAborted()
   } catch (error) {
@@ -109,10 +103,16 @@ async function start(options: ConnectOptions, command: string, signal: AbortSign
   const args = ['-F', options.configPath, '-T', '-oClearAllForwardings=yes', '-oEscapeChar=none', '-oConnectTimeout=12',
     '-oServerAliveInterval=10', '-oServerAliveCountMax=2', '-oNumberOfPasswordPrompts=2',
     ...options.options, '--', options.destination, command]
-  const child = spawn(options.sshPath ?? (process.platform === 'win32' ? 'ssh.exe' : 'ssh'), args, {
-    stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
-    env: { ...process.env, LC_ALL: 'C', LANG: 'C', ...askpass.env },
-  })
+  let child: import('node:child_process').ChildProcessWithoutNullStreams
+  try {
+    child = spawn(options.sshPath ?? (process.platform === 'win32' ? 'ssh.exe' : 'ssh'), args, {
+      stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
+      env: { ...process.env, LC_ALL: 'C', LANG: 'C', ...askpass.env },
+    })
+  } catch (error) {
+    await askpass.close()
+    throw spawnError(error)
+  }
   const died = once(child, 'close').then(() => undefined, () => undefined)
   child.once('exit', () => {
     if (process.platform !== 'win32') stopProcess(child, 'SIGTERM')
@@ -145,13 +145,13 @@ async function start(options: ConnectOptions, command: string, signal: AbortSign
   child.stdin.on('error', () => child.stdin.destroy())
   child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-16_384) })
   const closed = new Promise<void>((resolve) => {
-    child.once('close', (exitCode) => {
-      endFailure ??= exitError(stderr, exitCode)
+    child.once('close', (exitCode, exitSignal) => {
+      endFailure ??= exitError(stderr, exitCode, exitSignal)
       stderr = ''
       resolve()
     })
     child.once('error', (error: NodeJS.ErrnoException) => {
-      endFailure ??= new DesktopSshError(error.code === 'ENOENT' ? 'ssh-not-found' : 'ssh-failed')
+      endFailure ??= spawnError(error)
       resolve()
     })
   })
@@ -170,7 +170,11 @@ async function start(options: ConnectOptions, command: string, signal: AbortSign
           resolve()
         } else if (bytes.length > 65536) {
           child.stdout.removeListener('data', scan)
-          reject(new DesktopSshError('ssh-failed'))
+          reject(new DesktopSshError('ssh-failed', {
+            zh: '远端启动输出超过限制。请检查登录脚本是否持续打印内容',
+            en: 'Excess remote startup output. Check login scripts.',
+            detail: 'SSH startup output > 64 KiB',
+          }))
         }
       })
       child.stdin.write(remotePayload(marker.toString()))
@@ -212,7 +216,7 @@ async function start(options: ConnectOptions, command: string, signal: AbortSign
     await close()
     signal.throwIfAborted()
     if (error instanceof DesktopSshError) throw error
-    throw new DesktopSshError('ssh-failed')
+    throw stageError('handshake', error)
   }
 }
 

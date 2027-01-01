@@ -1,7 +1,7 @@
 /** Owns one displayed workspace and at most one replacement until the replacement has loaded. */
 import type { DeviceAction, DeviceIndicator, DevicePanel, DevicePrompt, DeviceTarget } from './ssh-device-api.ts'
 import { DesktopSshError } from './ssh-backend/errors.ts'
-import type { SshBrowserEndpoint, SshConfigDevice, SshErrorCode, SshPrompt, SshStatus } from './ssh-backend/types.ts'
+import type { SshBrowserEndpoint, SshConfigDevice, SshDiagnostic, SshErrorCode, SshPrompt, SshStatus } from './ssh-backend/types.ts'
 import { deviceError } from './ssh-device-policy.ts'
 
 type Answer = string | boolean | undefined
@@ -49,7 +49,7 @@ export class DesktopDevices {
   private active: Device | undefined
   private pending: Device | undefined
   private retry: DeviceTarget | undefined
-  private failure: SshErrorCode | undefined
+  private failure: { code: SshErrorCode; diagnostic?: SshDiagnostic } | undefined
   private devices: readonly SshConfigDevice[] = []
   private loading = false
   private closed = false
@@ -77,7 +77,7 @@ export class DesktopDevices {
     return {
       ...indicator, language, dark, devices: this.devices, loading: this.loading, canRetry: !!this.retry,
       ...(this.retry ? { retryLabel: name(this.retry) } : {}),
-      ...(this.failure ? { error: deviceError(this.failure, language) } : {}),
+      ...(this.failure ? { error: deviceError(this.failure.code, language, this.failure.diagnostic) } : {}),
       ...(this.question ? { prompt: this.question.prompt } : {}),
     }
   }
@@ -89,10 +89,10 @@ export class DesktopDevices {
     this.shell.update()
     try {
       this.devices = await this.shell.list()
-      if (this.failure === 'config-read-failed') this.failure = undefined
-    } catch {
+      if (!this.retry && this.failure?.code === 'config-read-failed') this.failure = undefined
+    } catch (error) {
       this.devices = []
-      if (!this.pending && !this.retry) this.failure = 'config-read-failed'
+      if (!this.pending && !this.retry) this.failure = { code: 'config-read-failed', diagnostic: error instanceof DesktopSshError ? error.diagnostic : undefined }
     } finally {
       this.loading = false
       this.shell.update()
@@ -119,7 +119,7 @@ export class DesktopDevices {
         if (action.target.kind === 'alias') {
           const alias = action.target.alias
           if (!this.devices.some(device => device.alias === alias)) {
-            this.failure = 'invalid-target'
+            this.failure = { code: 'invalid-target' }
             this.shell.update()
             return
           }
@@ -194,13 +194,13 @@ export class DesktopDevices {
     })
   }
 
-  private failed(device: Device, code: SshErrorCode): void {
+  private failed(device: Device, code: SshErrorCode, diagnostic?: SshDiagnostic): void {
     if (device.controller.signal.aborted) return
     this.release(device)
     if (this.closed) return
     if (this.pending) { this.shell.update(); return }
     if (code !== 'cancelled') {
-      this.failure = code
+      this.failure = { code, diagnostic }
       this.retry = device.target
       this.shell.showPanel()
     }
@@ -215,7 +215,7 @@ export class DesktopDevices {
     this.pending = device
     device.unsubscribe = backend.subscribe((status) => {
       if (device.controller.signal.aborted) return
-      if (status.phase === 'error') { this.failed(device, status.code); return }
+      if (status.phase === 'error') { this.failed(device, status.code, status.diagnostic); return }
       if (device !== this.active) return
       if (status.phase === 'disconnected') { this.failed(device, 'disconnected'); return }
       device.reconnecting = status.phase === 'reconnecting'
@@ -236,7 +236,8 @@ export class DesktopDevices {
       this.shell.closePanel()
       this.shell.update()
     } catch (error) {
-      this.failed(device, error instanceof DesktopSshError ? error.code : 'remote-dsh-unavailable')
+      if (error instanceof DesktopSshError) this.failed(device, error.code, error.diagnostic)
+      else this.failed(device, 'remote-dsh-unavailable')
     }
   }
 }

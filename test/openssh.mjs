@@ -61,5 +61,7 @@ test('system OpenSSH with spaced paths, fingerprint confirmation, password and r
     assert.equal(e.code,'ssh-failed')
     assert.deepEqual(prompts,['host-key','password'])
     assert.equal(execReceived,true)
+    assert.match(e.diagnostic.detail,/Remote command exited · exit 42/)
+    if (process.env.DSH_TEST_ELECTRON && process.versions.electron) await writeFile('desktop-fixture.ok','ok')
   }
 })

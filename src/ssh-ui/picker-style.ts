@@ -54,7 +54,7 @@ export const pickerStyle = `
   .pair { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) 84px; }
   .actions { flex-wrap: wrap; justify-content: end; margin-top: 4px; }
   .hint, .error, .fingerprint { margin: 0; white-space: pre-wrap; }
-  .error { color: var(--danger); padding: 4px 8px; }
+  .error { overflow-wrap: anywhere; user-select: text; cursor: text; color: var(--danger); padding: 4px 8px; }
   .feedback { flex: none; }
   .feedback button { width: 100%; margin-top: 6px; }
   [hidden], .error:empty { display: none; }

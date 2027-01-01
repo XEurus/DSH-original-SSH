@@ -37,4 +37,8 @@ jobs:
           $exe = Get-ChildItem "$root\app" -Filter '*.exe' | Where-Object Name -Match 'deepseek|harness|dsh' | Select-Object -First 1
           if (!$exe) { throw 'Desktop executable missing' }
           $env:DSH_TEST_ELECTRON = $exe.FullName
-          node --test test/openssh.mjs
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          & .\node_modules\.bin\esbuild.cmd test/openssh.mjs --platform=node --packages=external --bundle --outfile=test/desktop-fixture.cjs
+          if ($LASTEXITCODE) { throw 'Fixture build failed' }
+          $process = Start-Process -FilePath $exe.FullName -ArgumentList 'test/desktop-fixture.cjs' -Wait -PassThru -NoNewWindow
+          if ($process.ExitCode -ne 0 -or !(Test-Path 'desktop-fixture.ok')) { throw 'Desktop fixture did not complete' }

@@ -1,3 +1,4 @@
+import { stageError } from './diagnostics.ts'
 /** Main-process service for choosing, connecting and disconnecting a Desktop SSH device. */
 import { setTimeout as delay } from 'node:timers/promises'
 import type { AskpassOptions } from './askpass.ts'
@@ -109,7 +110,7 @@ export class DesktopSshBackend {
       const configPath = configuration.path
       const attempt = async () => {
         const timer = new AbortController()
-        const limit = setTimeout(() => { timer.abort(new DesktopSshError('timeout')) }, ATTEMPT_MS)
+        const limit = setTimeout(() => { timer.abort(new DesktopSshError('timeout', { zh: '等待 SSH 认证或远端引擎启动超时', en: 'Timed out waiting for SSH authentication or remote startup.', detail: 'SSH timeout · ' + ATTEMPT_MS / 1000 + ' s' })) }, ATTEMPT_MS)
         limit.unref()
         try {
           return await connectTransport({ ...this.options, configPath, ...selection }, AbortSignal.any([lifetime, timer.signal]))
@@ -117,7 +118,7 @@ export class DesktopSshBackend {
           clearTimeout(limit)
         }
       }
-      gateway = await openGateway()
+      gateway = await openGateway().catch(error => { throw stageError('gateway', error) })
       transport = await attempt()
       lifetime.throwIfAborted()
       gateway.attach(transport)
@@ -149,7 +150,7 @@ export class DesktopSshBackend {
       }
     } catch (error) {
       failure = lifetime.aborted ? new DesktopSshError('cancelled')
-        : error instanceof DesktopSshError ? error : new DesktopSshError('ssh-failed')
+        : error instanceof DesktopSshError ? error : stageError('setup', error)
       connection.browser.reject(failure)
     } finally {
       initialFinished()
@@ -158,7 +159,7 @@ export class DesktopSshBackend {
       if (this.active === connection) {
         this.active = undefined
         if (lifetime.aborted || failure === undefined) this.emit({ phase: 'disconnected' })
-        else this.emit({ phase: 'error', code: failure.code })
+        else this.emit({ phase: 'error', code: failure.code, diagnostic: failure.diagnostic })
       }
     }
   }
