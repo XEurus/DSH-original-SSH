@@ -116,7 +116,13 @@ foreach ($acl in @($acl) + @([IO.Directory]::GetFiles($path) | ForEach-Object { 
   await assert.rejects(prepareConnectionConfig(source), error =>
     error instanceof DesktopSshError && error.code === 'config-read-failed' &&
     error.diagnostic.detail === 'Windows OpenSSH · unsafe temporary directory')
-  assert.deepEqual(await readdir(loose), ['legacy snapshot'])
-  assert.deepEqual(await readdir(fallback), [])
+  stage = 'snapshot cleanup'
+  // These are also the simulated USERPROFILE, LOCALAPPDATA and TEMP. Windows
+  // tools may create their own cache directories. Only plugin files are ours.
+  for (const parent of [loose, fallback]) {
+    const leftovers = (await readdir(parent)).filter(name => /^dsh-openssh-|^config$|^\d+$/i.test(name))
+    assert.deepEqual(leftovers, [])
+  }
+  assert.equal(await readFile(legacyInclude, 'utf8'), host)
   stage = 'complete'
 })
