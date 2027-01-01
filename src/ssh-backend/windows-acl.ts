@@ -22,7 +22,7 @@ try {
     $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($security.GetSecurityDescriptorBinaryForm(), 0)
     if ($descriptor.Owner.Value -notin $trusted -or $null -eq $descriptor.DiscretionaryAcl) { exit 2 }
     foreach ($ace in $descriptor.DiscretionaryAcl) {
-      if (($ace.AceFlags -band [Security.AccessControl.AceFlags]::InheritOnly) -ne 0) { continue }
+      if ($ace.AceFlags.HasFlag([Security.AccessControl.AceFlags]::InheritOnly)) { continue }
       if ($ace -isnot [Security.AccessControl.QualifiedAce]) { exit 2 }
       if ($ace.SecurityIdentifier.Value -eq 'S-1-3-4') { continue } # OWNER RIGHTS refers to the checked owner.
       # DELETE, DELETE_CHILD, WRITE_DAC, WRITE_OWNER, writes to reparse metadata, GENERIC_WRITE and GENERIC_ALL.
@@ -51,6 +51,10 @@ try {
 
   $directory = [IO.FileAttributes]::Directory
   $reparsePoint = [IO.FileAttributes]::ReparsePoint
+  function Test-PlainDirectory($candidate) {
+    $attributes = [IO.File]::GetAttributes($candidate)
+    return $attributes.HasFlag($directory) -and -not $attributes.HasFlag($reparsePoint)
+  }
   $inheritance = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
   $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($path))
   if ($drive.DriveType -notin @('Fixed', 'Removable')) { exit 2 }
@@ -62,7 +66,7 @@ try {
     $parents.Push($parent)
   }
   foreach ($parent in $parents) {
-    if (([IO.File]::GetAttributes($parent) -band ($directory -bor $reparsePoint)) -ne $directory) { exit 2 }
+    if (-not (Test-PlainDirectory $parent)) { exit 2 }
     $security = [IO.Directory]::GetAccessControl($parent, $sections)
     Assert-TrustedAcl $security 0x500d0152
   }
@@ -75,7 +79,7 @@ try {
   [void][IO.Directory]::CreateDirectory($path, $acl)
 
   # CreateDirectory also succeeds for an existing directory. Check the result before Node writes files.
-  if (([IO.File]::GetAttributes($path) -band ($directory -bor $reparsePoint)) -ne $directory) { exit 3 }
+  if (-not (Test-PlainDirectory $path)) { exit 3 }
   $actual = [IO.Directory]::GetAccessControl($path, $sections)
   $rules = $actual.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
   if (-not $actual.AreAccessRulesProtected -or $actual.GetOwner([Security.Principal.SecurityIdentifier]) -ne $sid -or
