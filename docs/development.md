@@ -15,7 +15,7 @@ npm pack
 
 `npm ci` 使用锁文件重建依赖目录。`npm test` 会运行 Node.js 测试，并在 Host 测试中重建 `lib/`。请等测试结束后再执行打包，避免两个构建同时写入目录。
 
-`npm pack` 通过 `prepack` 执行 [build.mjs](../build.mjs)，在仓库根目录生成 `dsh-ssh-devices-0.1.1.tgz`。使用图形界面安装时，请按[使用指南](usage.md)启用后完全重启 Desktop。
+`npm pack` 通过 `prepack` 执行 [build.mjs](../build.mjs)，在仓库根目录生成 `dsh-ssh-devices-0.1.1.tgz`。发布时自动重命名为 `DSH-Original-SSH-0.1.1.tgz`。使用图形界面安装时，请按[使用指南](usage.md)启用后完全重启 Desktop。
 
 ## 代码地图
 
@@ -40,7 +40,7 @@ npm pack
 
 ## 预构建包
 
-[下载目录](../downloads/) 保存 v0.1.1 安装包，包中附有插件源代码、构建脚本和许可文件。要按相同依赖版本构建，请使用仓库中与安装包同一提交的源码和 `package-lock.json`。修改文档或使用其他打包工具版本可能改变压缩包摘要。校验下载文件时，在 `downloads/` 目录执行对应系统的命令。
+[GitHub Releases](https://github.com/XEurus/DSH-original-SSH/releases) 提供安装包和校验文件，包中附有插件源代码、构建脚本和许可文件。要按相同依赖版本构建，请使用仓库中与安装包同一提交的源码和 `package-lock.json`。修改文档或使用其他打包工具版本可能改变压缩包摘要。将安装包和同版本的 `SHA256SUMS.txt` 下载到同一个目录，在该目录执行对应系统的命令。
 
 ```sh
 # Linux
@@ -50,7 +50,7 @@ shasum -a 256 -c SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\dsh-ssh-devices-0.1.1.tgz -Algorithm SHA256
+Get-FileHash .\DSH-Original-SSH-0.1.1.tgz -Algorithm SHA256
 ```
 
-Windows 上将输出与 [SHA256SUMS.txt](../downloads/SHA256SUMS.txt) 比对。准备新版本时，更新版本号和锁文件，验证打包后的安装流程，再添加对应版本的下载文件、校验值和变更记录。
+Windows 上将输出与 [SHA256SUMS.txt](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.1/SHA256SUMS.txt) 比对。准备新版本时，更新版本号和锁文件，验证打包后的安装流程，同步更新下载链接和变更记录，提交源码后推送对应的版本标签，例如 `v0.1.1`。[发布工作流](../.github/workflows/release.yml) 会核对版本、运行测试、打包并将安装包和校验文件上传到 GitHub Releases。不要将安装包提交到 Git。

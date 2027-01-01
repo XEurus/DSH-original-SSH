@@ -2,7 +2,7 @@
 
 ## 0.1.1
 
-[安装包](downloads/dsh-ssh-devices-0.1.1.tgz) · [校验值](downloads/SHA256SUMS.txt) · [使用指南](docs/usage.md)
+[安装包](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.1/DSH-Original-SSH-0.1.1.tgz) · [校验值](https://github.com/XEurus/DSH-original-SSH/releases/download/v0.1.1/SHA256SUMS.txt) · [使用指南](docs/usage.md)
 
 首个上传至 GitHub 的版本，适配 DeepSeek Harness Desktop 0.4.0-rc.2。
 
