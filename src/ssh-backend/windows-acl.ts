@@ -83,9 +83,20 @@ try {
       $rules[0].FileSystemRights -ne 'FullControl' -or $rules[0].InheritanceFlags -ne $inheritance -or
       $rules[0].PropagationFlags -ne 'None' -or $rules[0].IsInherited) { exit 3 }
 } catch {
+  [Console]::Out.WriteLine(('ACL {0} {1}' -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.GetBaseException().GetType().Name))
   exit 1
 }
 `
+
+// PowerShell errors can include local paths and account names. Keep only the
+// script position and exception class emitted by our own handler.
+function aclFailure(error: unknown): string {
+  if (!(error instanceof Error)) return 'unknown'
+  const output = 'stdout' in error ? String(error.stdout).trim() : ''
+  if (/^ACL [0-9]{1,3} [A-Za-z]{1,64}Exception$/u.test(output)) return output
+  const code = 'code' in error ? String(error.code) : ''
+  return /^(?:[0-9]{1,10}|EACCES|EPERM|ENOENT|ERR_CHILD_PROCESS_STDIO_MAXBUFFER)$/u.test(code) ? 'exit ' + code : 'unknown'
+}
 
 function snapshotError(reason: string): DesktopSshError {
   return new DesktopSshError('config-read-failed', {
@@ -125,7 +136,7 @@ export async function verifyWindowsSources(sources: readonly { path: string; dig
     throw new DesktopSshError('config-read-failed', {
       zh: '无法核对原始 SSH 配置，请检查文件是否可读、是否刚被修改，然后重试',
       en: 'Could not verify the original SSH configuration. Check for changes or read errors and retry.',
-      detail: code === 4 ? 'Windows OpenSSH · config changed' : 'Windows OpenSSH · config verification failed',
+      detail: code === 4 ? 'Windows OpenSSH · config changed' : 'Windows OpenSSH · config verification failed · ' + aclFailure(error),
     })
   }
 }
@@ -163,7 +174,7 @@ export async function createWindowsSnapshotDirectory(temp: string): Promise<{ di
       }
       if (error instanceof Error && 'killed' in error && error.killed) throw snapshotError('snapshot ACL check timed out')
       failures.add(code === 2 ? 'unsafe temporary directory'
-        : code === 3 ? 'snapshot ACL verification failed' : 'snapshot ACL setup failed')
+        : code === 3 ? 'snapshot ACL verification failed' : 'snapshot ACL setup failed · ' + aclFailure(error))
     }
   }
   throw snapshotError([...failures].join(' · ') || 'no local temporary directory')
