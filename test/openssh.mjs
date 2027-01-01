@@ -48,7 +48,7 @@ test('system OpenSSH with spaced paths, fingerprint confirmation, password and r
   const prompts=[]
   try {
     await connectTransport({configPath:config.path,destination:'local-fixture',options:[],
-      askpassPath:process.execPath,askpassArgs:[askpass],
+      askpassPath:process.env.DSH_TEST_ELECTRON ?? process.execPath,askpassArgs:[askpass],
       prompt:async challenge=>{
         prompts.push(challenge.kind)
         if (challenge.kind==='host-key') return true
@@ -56,7 +56,8 @@ test('system OpenSSH with spaced paths, fingerprint confirmation, password and r
       }},AbortSignal.timeout(25000))
     assert.fail('fixture does not implement a workspace')
   } catch (e) {
-    console.log('OpenSSH fixture', prompts, execReceived, e.code, e.detail)
+    console.log('OpenSSH fixture', prompts, execReceived, e.code, e.diagnostic?.detail)
+    if (process.env.CI && !execReceived) console.log("::error::OpenSSH fixture " + JSON.stringify({prompts, code:e.code, detail:e.diagnostic?.detail}))
     assert.equal(e.code,'ssh-failed')
     assert.deepEqual(prompts,['host-key','password'])
     assert.equal(execReceived,true)

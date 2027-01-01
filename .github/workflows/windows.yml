@@ -20,3 +20,21 @@ jobs:
       - run: ssh.exe -V
       - run: npm run typecheck
       - run: npm test
+      - name: Exercise packaged Desktop as the Windows authentication helper
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'DSH Desktop'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $installer = Join-Path $root 'setup.exe'
+          curl.exe -fsSL --retry 2 --max-time 100 https://download.deepseek.com/dsh-desk/bin/win-x64/stable/deepseek-harness-0.4.0-rc.2-win-x64.exe -o $installer
+          if ($LASTEXITCODE) { throw 'Desktop download failed' }
+          $digest = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash $installer -Algorithm SHA512).Hash))
+          if ($digest -cne 'UrTaI7TfAHenK88covf2IoxVvFjFnkfbeoSuFQjeGm+0EDhT75WalmYPaPDjt78afMMyEG87qJ/MZHF+5zbRVA==') { throw 'Desktop checksum mismatch' }
+          7z x $installer "-o$root" -y | Out-Null
+          $archive = Get-ChildItem $root -Recurse -Filter 'app-64.7z' | Select-Object -First 1
+          if (!$archive) { throw 'Desktop archive missing' }
+          7z x $archive.FullName "-o$root\app" -y | Out-Null
+          $exe = Get-ChildItem "$root\app" -Filter '*.exe' | Where-Object Name -Match 'deepseek|harness|dsh' | Select-Object -First 1
+          if (!$exe) { throw 'Desktop executable missing' }
+          $env:DSH_TEST_ELECTRON = $exe.FullName
+          node --test test/openssh.mjs
